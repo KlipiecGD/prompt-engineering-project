@@ -1,0 +1,21 @@
+# GCP Configuration
+gcp:
+  project_id: "gd-gcp-internship-ds"
+  location: "us-central1"
+
+# Model Configuration
+model:
+  name: "gemini-2.5-flash"
+  
+# Default Generation Parameters
+generation:
+  temperature: 0.7
+  max_tokens: 16000
+  top_p: 0.95
+  top_k: 40
+  num_rows: 5
+  
+# Token Limits and Warnings
+limits:
+  max_data_size_chars: 50000  # Warn if data exceeds this size
+  max_output_tokens: 65536     # Absolute maximum for the model
