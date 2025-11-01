@@ -6,7 +6,7 @@ from typing import Any, Optional
 class Config:
     """Configuration class that loads and provides access to config values."""
     
-    def __init__(self, config_path: str = "config/config.yaml") -> None:
+    def __init__(self, config_path: str = "src/config/config.yaml") -> None:
         """
         Initialize configuration from YAML file.
         
@@ -47,11 +47,6 @@ class Config:
             return default
     
     @property
-    def gcp(self) -> dict[str, Any]:
-        """GCP configuration."""
-        return self._config['gcp']
-    
-    @property
     def model(self) -> dict[str, Any]:
         """Model configuration."""
         return self._config['model']
@@ -60,6 +55,11 @@ class Config:
     def generation(self) -> dict[str, Any]:
         """Generation parameters."""
         return self._config['generation']
+    
+    @property
+    def ui(self) -> dict[str, Any]:
+        """User Interface configuration."""
+        return self._config['ui']
     
     @property
     def limits(self) -> dict[str, Any]:

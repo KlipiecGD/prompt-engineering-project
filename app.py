@@ -1,15 +1,43 @@
 import streamlit as st
 import pandas as pd
+import os
+from dotenv import load_dotenv
 
-from config.config import config
-from llm_client import get_client, generate_synthetic_data, modify_data_based_on_feedback
+from src.config.config import config
+from src.client.llm_client import get_client, generate_synthetic_data_with_validation, modify_data_based_on_feedback
+from src.database.db_validator import PostgreSQLValidator
+
+load_dotenv()
+host = os.getenv("POSTGRES_HOST")
+port = os.getenv("POSTGRES_PORT")
+database = os.getenv("POSTGRES_DB")
+user = os.getenv("POSTGRES_USER")
+password = os.getenv("POSTGRES_PASSWORD")
 
 # Initialize client (cached to avoid recreating)
 @st.cache_resource
 def initialize_client():
     return get_client()
 
+# Initialize the database connection
+@st.cache_resource
+def initialize_db_validator():
+    validator = PostgreSQLValidator(
+        host=host,
+        port=port,
+        database=database,
+        user=user,
+        password=password
+    )
+    if validator.connect():
+        return validator
+    else:
+        st.error("Failed to connect to the database.")
+        return None
+
+
 client = initialize_client()
+db_validator = initialize_db_validator()
 
 # Initialize session state
 if 'page' not in st.session_state:
@@ -26,10 +54,10 @@ st.set_page_config(page_title="Data Assistant", layout="wide")
 with st.sidebar:
     st.markdown("# Data Assistant")
     
-    if st.button("⛁ Data Generation", use_container_width=True):
+    if st.button("⛁ Data Generation", width='stretch'):
         st.session_state.page = "data_generation"
     
-    if st.button("💬 Talk to your data", use_container_width=True):
+    if st.button("💬 Talk to your data", width='stretch'):
         st.session_state.page = "talk_to_data"
 
 if st.session_state.page == "data_generation":
@@ -69,7 +97,7 @@ if st.session_state.page == "data_generation":
         # Temperature Slider
         with col_temp:
             st.markdown("**Temperature**")
-            temperature = st.slider("", 0.0, 2.0, 1.0, 0.05, label_visibility="collapsed")
+            temperature = st.slider("Temperature", 0.0, 2.0, 1.0, 0.05, label_visibility="collapsed")
         
         # Max Tokens Input
         with col_tokens:
@@ -77,27 +105,66 @@ if st.session_state.page == "data_generation":
             max_tokens = st.number_input(
                 "Max Tokens", 
                 min_value=100, 
-                max_value=config.limits['max_output_tokens'], 
-                value=config.generation['max_tokens'], 
+                max_value=None,
+                value=16000,
                 label_visibility="collapsed"
             )
 
         if st.button("🚀 Generate Data", type="primary", width=250, disabled = not st.session_state.ddl_schema):
-            with st.spinner("Generating data..."):
-                generated_data = generate_synthetic_data(
-                    client,
-                    st.session_state.ddl_schema,
-                    prompt_input,
-                    config.generation['num_rows'],
-                    temperature,
-                    max_tokens
+            if not db_validator:
+                st.error("Database validator is unavailable. Please check the connection configuration.")
+                st.stop()
+                
+            # Create a placeholder for dynamic updates
+            status_placeholder = st.empty()
+            progress_placeholder = st.empty()
+                
+            with status_placeholder:
+                st.info(f"🔄 Generating data (attempt 1/{config.generation['max_retries']})...")
+            
+            # Track progress with a custom callback approach
+            # Since we can't modify the function directly in real-time, we'll show spinner
+            with st.spinner(f"Generating and validating data..."):
+                
+                # Generate data with validation
+                result_tuple = generate_synthetic_data_with_validation(
+                    client=client,
+                    validator=db_validator, 
+                    ddl_schema=st.session_state.ddl_schema,
+                    user_instructions=prompt_input,
+                    num_rows=config.generation['num_rows'],
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    max_retries=config.generation['max_retries'] 
                 )
-                if generated_data:
-                    st.session_state.generated_data = generated_data
-                    st.success(f"Generated {len(generated_data)} tables!")
-                    st.rerun()
-                else:
-                    st.error("Failed to generate data. Please check your schema and try again.")
+
+                generated_data, is_valid, error_message, error_details = result_tuple
+
+            # Clear placeholders
+            status_placeholder.empty()
+            progress_placeholder.empty()
+
+            if generated_data and is_valid:
+                st.session_state.generated_data = generated_data
+                st.success(f"✅ Generated {len(generated_data)} tables! Data passed PostgreSQL validation.")
+            elif generated_data and not is_valid:
+                st.session_state.generated_data = generated_data
+                st.warning(f"⚠️ Data generated but FAILED validation after {config.generation['max_retries']} retries.")
+                st.error(f"Last Error: {error_message}")
+                st.markdown("---")
+                st.markdown("**Detailed Validation Error:**")
+                # Show exact error for debugging
+                with st.expander("View Error Details", expanded=True):
+                    st.json(error_details)
+                st.info("💡 The generated data is displayed below. You can try modifying it using the Quick Edit feature or regenerate with adjusted parameters.")
+            else:
+                # Generic failure (e.g., API error or initial JSON error)
+                st.error(f"❌ Failed to generate data. Please check your schema and try again.")
+                if error_message:
+                    st.error(f"Error: {error_message}")
+                if error_details:
+                    with st.expander("View Error Details", expanded=True):
+                        st.json(error_details)
     
     st.markdown("")  
     
@@ -121,24 +188,25 @@ if st.session_state.page == "data_generation":
             if selected_table:
                 table_data = st.session_state.generated_data[selected_table]
                 df = pd.DataFrame(table_data)
-                st.dataframe(df, use_container_width=True, hide_index=True)
+                st.dataframe(df, width='stretch', hide_index=True)
                 
                 st.markdown("---")
                 
                 edit_col, submit_col = st.columns([9, 1])
                 with edit_col:
                     modification_feedback = st.text_input(
-                        "",
+                        "Quick Edit Instructions",
                         placeholder="Enter quick edit instructions...",
                         label_visibility="collapsed"
                     )
                 with submit_col:
-                    if st.button("✏️ Submit", type="primary", use_container_width=True):
+                    if st.button("✏️ Submit", type="primary", width='stretch'):
                         if modification_feedback:
                             with st.spinner("Analyzing feedback and modifying data..."):
                                 modified_tables = modify_data_based_on_feedback(
                                     client,
                                     st.session_state.generated_data,
+                                    st.session_state.ddl_schema,
                                     modification_feedback,
                                     temperature,
                                     max_tokens
@@ -170,7 +238,7 @@ if st.session_state.page == "data_generation":
                 "Value": [245.30, 127.80, 389.20]
             })
             
-            st.dataframe(sample_data, use_container_width=True, hide_index=True)
+            st.dataframe(sample_data, width='stretch', hide_index=True)
             
             st.markdown("---")
 
@@ -178,9 +246,9 @@ if st.session_state.page == "data_generation":
             edit_col, submit_col = st.columns([9, 1])
             with edit_col:
                 quick_edit = st.text_input(
-                    "",
+                    "Quick Edit Instructions",
                     placeholder="Enter quick edit instructions...",
                     label_visibility="collapsed"
                 )
             with submit_col:
-                st.button("✏️ Submit", type="primary", use_container_width=True, disabled=True)
+                st.button("✏️ Submit", type="primary", width='stretch', disabled=True)
