@@ -1,6 +1,8 @@
 import psycopg2
 from psycopg2 import sql, errors
 from typing import Optional
+from decimal import Decimal
+from datetime import date, datetime, time
 
 class PostgreSQLValidator:
     """Validates generated data by attempting to insert it into PostgreSQL."""
@@ -195,6 +197,217 @@ class PostgreSQLValidator:
             
             # If we got here, all inserts succeeded
             self.conn.commit()
+            return True, None, None
+        
+        except Exception as e:
+            self.conn.rollback()
+            return False, f"Transaction error: {str(e)}", {
+                'error_type': 'TransactionError',
+                'error': str(e)
+            }
+        
+    def fetch_all_data(self) -> Optional[dict[str, list[dict]]]:
+        """
+        Fetch all data from all tables in the database.
+        
+        Returns:
+            Dictionary with table names as keys and list of records as values,
+            or None if fetch fails
+        """
+        try:
+            # Ensure connection is active
+            if not self.conn or self.conn.closed:
+                print("Connection closed, reconnecting...")
+                if not self.connect():
+                    print("Failed to reconnect to database")
+                    return None
+            
+            # Get all table names
+            self.cursor.execute("""
+                SELECT tablename FROM pg_tables 
+                WHERE schemaname = 'public'
+                ORDER BY tablename
+            """)
+            tables = [row[0] for row in self.cursor.fetchall()]
+            
+            if not tables:
+                return {}
+            
+            all_data = {}
+            
+            for table_name in tables:
+                # Fetch all rows from table
+                self.cursor.execute(
+                    sql.SQL("SELECT * FROM {}").format(sql.Identifier(table_name))
+                )
+                
+                # Get column names
+                columns = [desc[0] for desc in self.cursor.description]
+                
+                # Fetch all rows and convert to list of dicts
+                rows = self.cursor.fetchall()
+                table_data = []
+                
+                for row in rows:
+                    row_dict = {}
+                    for col_name, value in zip(columns, row):
+                        # Convert non-JSON-serializable types
+                        row_dict[col_name] = self._convert_to_json_serializable(value)
+                    table_data.append(row_dict)
+                
+                all_data[table_name] = table_data
+            
+            print(f"Fetched data from {len(all_data)} tables")
+            return all_data
+            
+        except Exception as e:
+            print(f"Error fetching data from database: {e}")
+            return None
+        
+    def _convert_to_json_serializable(self, value):
+        """Convert PostgreSQL types to JSON-serializable Python types."""
+        
+        if isinstance(value, (date, datetime)):
+            return value.isoformat()
+        elif isinstance(value, time):
+            return value.isoformat()
+        elif isinstance(value, Decimal):
+            return float(value)
+        elif value is None:
+            return None
+        else:
+            return value
+    
+    def validate_modified_tables(
+        self,
+        modified_tables: dict[str, list[dict]],
+    ) -> tuple[bool, Optional[str], Optional[dict]]:
+        """
+        Validate modified tables by deleting old data from those tables and inserting new data.
+        Other tables remain untouched.
+        
+        Args:
+            modified_tables: Dictionary with only the modified table names and their new data
+            all_current_data: Dictionary with all current data (for context)
+        
+        Returns:
+            Tuple of (success: bool, error_message: Optional[str], error_details: Optional[dict])
+        """
+        try:
+            # Get actual table names from database
+            self.cursor.execute("""
+                SELECT tablename FROM pg_tables 
+                WHERE schemaname = 'public'
+            """)
+            actual_tables = {table[0].lower(): table[0] for table in self.cursor.fetchall()}
+            
+            # Begin transaction
+            self.cursor.execute("BEGIN")
+            
+            # Temporarily disable foreign key checks for deletion/insertion
+            self.cursor.execute("SET CONSTRAINTS ALL DEFERRED")
+            
+            # Delete data from modified tables only
+            for table_name in modified_tables.keys():
+                table_name_lower = table_name.lower()
+                actual_table_name = actual_tables.get(table_name_lower)
+                
+                if not actual_table_name:
+                    self.conn.rollback()
+                    return False, f"Table '{table_name}' does not exist", {
+                        'table': table_name,
+                        'error_type': 'TableNotFound',
+                        'error': f"Available tables: {list(actual_tables.values())}"
+                    }
+                
+                # Delete all rows from this table
+                self.cursor.execute(
+                    sql.SQL("DELETE FROM {}").format(sql.Identifier(actual_table_name))
+                )
+                print(f"Deleted all rows from table: {actual_table_name}")
+            
+            # Insert new data into modified tables
+            for table_name, rows in modified_tables.items():
+                table_name_lower = table_name.lower()
+                actual_table_name = actual_tables.get(table_name_lower)
+                
+                for row_index, row_data in enumerate(rows):
+                    try:
+                        columns = list(row_data.keys())
+                        values = [row_data[col] for col in columns]
+                        
+                        insert_query = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+                            sql.Identifier(actual_table_name),
+                            sql.SQL(', ').join(map(sql.Identifier, columns)),
+                            sql.SQL(', ').join(sql.Placeholder() * len(values))
+                        )
+                        
+                        self.cursor.execute(insert_query, values)
+                    
+                    except errors.UniqueViolation as e:
+                        self.conn.rollback()
+                        return False, f"Unique constraint violation in table '{table_name}'", {
+                            'table': table_name,
+                            'row_index': row_index,
+                            'row_data': row_data,
+                            'error_type': 'UniqueViolation',
+                            'error': str(e)
+                        }
+                    
+                    except errors.ForeignKeyViolation as e:
+                        self.conn.rollback()
+                        return False, f"Foreign key constraint violation in table '{table_name}'", {
+                            'table': table_name,
+                            'row_index': row_index,
+                            'row_data': row_data,
+                            'error_type': 'ForeignKeyViolation',
+                            'error': str(e)
+                        }
+                    
+                    except errors.NotNullViolation as e:
+                        self.conn.rollback()
+                        return False, f"NOT NULL constraint violation in table '{table_name}'", {
+                            'table': table_name,
+                            'row_index': row_index,
+                            'row_data': row_data,
+                            'error_type': 'NotNullViolation',
+                            'error': str(e)
+                        }
+                    
+                    except errors.CheckViolation as e:
+                        self.conn.rollback()
+                        return False, f"Check constraint violation in table '{table_name}'", {
+                            'table': table_name,
+                            'row_index': row_index,
+                            'row_data': row_data,
+                            'error_type': 'CheckViolation',
+                            'error': str(e)
+                        }
+                    
+                    except errors.DataError as e:
+                        self.conn.rollback()
+                        return False, f"Data type error in table '{table_name}'", {
+                            'table': table_name,
+                            'row_index': row_index,
+                            'row_data': row_data,
+                            'error_type': 'DataError',
+                            'error': str(e)
+                        }
+                    
+                    except Exception as e:
+                        self.conn.rollback()
+                        return False, f"Error inserting into table '{table_name}'", {
+                            'table': table_name,
+                            'row_index': row_index,
+                            'row_data': row_data,
+                            'error_type': 'GeneralError',
+                            'error': str(e)
+                        }
+            
+            # Commit will check all deferred constraints
+            # If we got here, all modifications succeeded
+            self.conn.commit()
+            print(f"✅ Successfully modified {len(modified_tables)} table(s)")
             return True, None, None
         
         except Exception as e:

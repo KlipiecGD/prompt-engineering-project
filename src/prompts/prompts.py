@@ -27,7 +27,7 @@ When generating data:
 - Respect date ranges and formats
 - Maintain consistency across related records
 - Generate diverse but plausible data
-- Use the EXACT table names from the DDL schema (case will be handled automatically)
+- Use the lowercase table names from the DDL schema 
 
 Output the generated data as JSON in this format:
 {
@@ -63,6 +63,7 @@ Requirements:
 - Ensure referential integrity (foreign keys must reference existing primary keys)
 - Generate data in dependency order (parent tables first)
 
+
 Additional Instructions:
 {user_instructions if user_instructions else "Generate realistic, diverse data appropriate for each column."}
 
@@ -77,41 +78,57 @@ def create_modification_prompt(all_tables_data: dict, ddl_schema: str, user_feed
     LLM will determine which table(s) to modify.
     
     Args:
-        all_tables_data (dict): Dictionary with all table names and their complete data
+        all_tables_data (dict): Dictionary with all table names and their complete data from database
         ddl_schema (str): The DDL schema string
         user_feedback (str): User's modification instructions
     
     Returns:
         Formatted prompt string
     """
-    prompt = f"""You have generated data for multiple tables. The ddl_schema is as follows:
+    prompt = f"""You are modifying existing data in a PostgreSQL database. The DDL schema is:
 
+```sql
 {ddl_schema}
+```
 
-Here's the complete current data:
+Current data in the database (ALL tables):
 
 {json.dumps(all_tables_data, indent=2)}
 
-User feedback: {user_feedback}
+User's modification request: {user_feedback}
 
-Based on the user's feedback:
-1. Determine which table(s) need to be modified
-2. Apply the requested changes (this could be modifying specific records, changing all records, filtering, or any other operation)
-3. Regenerate only the affected table(s) with ALL their rows (modified or not)
-4. Maintain the same schema structure for each table
-5. Keep referential integrity with other tables
-6. Return the complete data for modified table(s), not just the changed rows
+CRITICAL INSTRUCTIONS:
+1. Analyze which table(s) need to be modified based on the user's request
+2. For each modified table, return ALL rows (both modified and unmodified rows)
+3. Maintain EXACT data types and formats from the DDL schema
+4. Preserve referential integrity:
+   - If you modify a table, ensure foreign keys still reference valid primary keys in other tables
+   - Do NOT modify primary key values that are referenced by foreign keys in other tables
+   - If a modification would break referential integrity, modify related tables as well
+5. Keep data in unmodified tables exactly as is (don't include them in output)
+6. Use realistic values appropriate for the column types
 
-Output format - return a JSON object with only the modified tables (with all their rows):
+VALIDATION RULES:
+- NOT NULL columns must have values
+- UNIQUE constraints must be respected
+- CHECK constraints must be satisfied
+- Foreign keys must reference existing primary keys
+- Date formats must be valid (YYYY-MM-DD)
+- Numeric values must match precision/scale
+
+Output format - JSON object with ONLY the modified table(s), each containing ALL rows:
 {{
-  "table_name_1": [
-    {{"column1": "value1", "column2": "value2", ...}},
-    ...
+  "modified_table_1": [
+    {{"column1": value1, "column2": value2, ...}},
+    {{"column1": value1, "column2": value2, ...}},
+    ...all rows for this table...
   ],
-  "table_name_2": [...]
+  "modified_table_2": [...all rows...]
 }}
 
-If the feedback applies to multiple tables, include all affected tables.
-If a modification affects referential integrity, update related tables accordingly.
+IMPORTANT: 
+- Return complete table data, not just changed rows
+- Do not include tables that weren't modified
+- If modification affects foreign key relationships, include all affected tables
 """
     return prompt

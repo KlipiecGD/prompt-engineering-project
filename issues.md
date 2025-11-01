@@ -1,0 +1,3 @@
+- I can't edit row when there is foreign key constraint violation beacuse I need to rremove it and then add it back
+      - better approach will be for llm to return sql query to modify
+      - when we delete row that is referenced by foreign key we have to delete also all referencing rows - do we want to do that?

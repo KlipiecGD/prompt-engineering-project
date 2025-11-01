@@ -22,7 +22,7 @@ def get_client() -> genai.Client:
         location=location
     )
 
-
+# DEPRECATED FUNCTION - use generate_synthetic_data_with_validation instead
 def generate_synthetic_data(
     client: genai.Client,
     ddl_schema: str,
@@ -72,7 +72,7 @@ def generate_synthetic_data(
         print(f"Error generating data: {e}")
         return None
 
-
+# DEPRECATED FUNCTION - use modify_data_with_validation instead
 def modify_data_based_on_feedback(
     client: genai.Client,
     all_tables_data: dict[str, list[dict]],
@@ -126,58 +126,6 @@ def modify_data_based_on_feedback(
         return None
     except Exception as e:
         print(f"Error modifying data: {e}")
-        return None
-
-
-def generate_with_streaming(
-    client: genai.Client,
-    ddl_schema: str,
-    user_instructions: str,
-    num_rows: int,
-    temperature: float,
-    max_tokens: int
-):
-    """
-    Generate synthetic data with streaming for real-time feedback.
-    
-    Args:
-        client (genai.Client): Gemini client instance
-        ddl_schema (str): DDL schema string
-        user_instructions (str): Additional instructions from user
-        num_rows (int): Number of rows to generate per table
-        temperature (float): Generation temperature
-        max_tokens (int): Maximum output tokens
-
-    Yields:
-        Text chunks as they are generated
-    """
-    try:
-        prompt = create_generation_prompt(ddl_schema, user_instructions, num_rows)
-        
-        response = client.models.generate_content_stream(
-            model=config.model['name'],
-            contents=prompt,
-            config=GenerateContentConfig(
-                temperature=temperature,
-                max_output_tokens=max_tokens,
-                top_p=config.generation['top_p'],
-                top_k=config.generation['top_k'],
-                response_mime_type="application/json",
-                system_instruction=SYSTEM_PROMPT
-            )
-        )
-        
-        full_response = ""
-        for chunk in response:
-            if chunk.text:
-                full_response += chunk.text
-                yield chunk.text
-        
-        # Return the complete parsed data
-        return json.loads(full_response)
-    
-    except Exception as e:
-        print(f"Error in streaming generation: {e}")
         return None
     
 def generate_synthetic_data_with_validation(
@@ -338,3 +286,137 @@ Generated data that caused the error:
     # Should not reach here, but just in case
     validator.disconnect()
     return generated_data, False, last_error_message, last_error_details
+
+def modify_data_with_validation(
+    client: genai.Client,
+    validator: PostgreSQLValidator,
+    ddl_schema: str,
+    user_feedback: str,
+    temperature: float,
+    max_tokens: int,
+    max_retries: int = 3,
+) -> tuple[Optional[dict[str, list[dict]]], bool, Optional[str], Optional[dict]]:
+    """
+    Modify data based on user feedback, validate it, and update the database.
+    Fetches current data from DB, modifies only affected tables, validates changes.
+    
+    Args:
+        client: Gemini client instance
+        validator: PostgreSQL validator instance
+        ddl_schema: DDL schema string
+        user_feedback: User's modification instructions
+        temperature: Generation temperature
+        max_tokens: Maximum output tokens
+        max_retries: Maximum number of retry attempts
+    
+    Returns:
+        tuple[all_data_after_modification, is_valid, error_message, error_details]
+    """
+    
+    # Fetch current data from database
+    current_data = validator.fetch_all_data()
+    if not current_data:
+        return None, False, "Failed to fetch current data from database", {
+            'error_type': 'DatabaseFetchError',
+            'error': 'Could not retrieve current data'
+        }
+    
+    print(f"Fetched current data from DB: {list(current_data.keys())}")
+    
+    initial_prompt = create_modification_prompt(current_data, ddl_schema, user_feedback)
+    current_prompt = initial_prompt
+    
+    last_error_message = None
+    last_error_details = None
+    modified_tables = None
+    
+    for attempt in range(max_retries):
+        print(f"Modification attempt {attempt + 1}/{max_retries}...")
+        
+        try:
+            # Generate modified data (LLM returns only modified tables)
+            response = client.models.generate_content(
+                model=config.model['name'],
+                contents=current_prompt,
+                config=GenerateContentConfig(
+                    temperature=temperature,
+                    max_output_tokens=max_tokens,
+                    top_p=config.generation['top_p'],
+                    top_k=config.generation['top_k'],
+                    response_mime_type="application/json",
+                    system_instruction=SYSTEM_PROMPT
+                )
+            )
+            
+            modified_tables = json.loads(response.text)
+            print(f"LLM modified tables: {list(modified_tables.keys())}")
+            
+            # Validate ONLY the modified tables against constraints
+            is_valid, error_message, error_details = validator.validate_modified_tables(
+                modified_tables=modified_tables,
+            )
+            
+            if is_valid:
+                print("✅ Modification validated successfully!")
+                # Return complete data (current + modifications)
+                final_data = current_data.copy()
+                final_data.update(modified_tables)
+                return final_data, True, None, None
+            
+            # Validation failed
+            last_error_message = error_message
+            last_error_details = error_details
+            
+            print(f"Validation failed: {error_message}")
+            
+            if attempt == max_retries - 1:
+                return None, False, last_error_message, last_error_details
+            
+            # Prepare feedback for next attempt
+            error_feedback = f"""
+Your previous modification failed validation with the following error:
+
+Error: {error_message}
+
+Error Details:
+- Table: {error_details.get('table', 'Unknown')}
+- Row Index: {error_details.get('row_index', 'Unknown')}
+- Error Type: {error_details.get('error_type', 'Unknown')}
+- Database Error: {error_details.get('error', 'Unknown')}
+
+Problematic Row:
+{json.dumps(error_details.get('row_data', {}), indent=2)}
+
+CRITICAL: You must fix this error while maintaining referential integrity with other tables.
+Remember to regenerate COMPLETE table data (all rows), not just the modified rows.
+
+Current database state:
+{json.dumps(current_data, indent=2)}
+
+Your modified tables that caused the error:
+{json.dumps(modified_tables, indent=2)}
+"""
+            
+            current_prompt = initial_prompt + "\n\n" + error_feedback
+            
+        except json.JSONDecodeError as e:
+            last_error_message = f"JSON parsing error: {str(e)}"
+            last_error_details = {'error_type': 'JSONDecodeError', 'error': str(e)}
+            print(last_error_message)
+            
+            if attempt == max_retries - 1:
+                return None, False, last_error_message, last_error_details
+            
+            current_prompt = initial_prompt + f"\n\nPrevious attempt failed to generate valid JSON. Error: {str(e)}\nPlease ensure the output is valid JSON format."
+            continue
+            
+        except Exception as e:
+            last_error_message = f"Modification error: {str(e)}"
+            last_error_details = {'error_type': 'ModificationError', 'error': str(e)}
+            print(last_error_message)
+            
+            if attempt == max_retries - 1:
+                return None, False, last_error_message, last_error_details
+            continue
+    
+    return None, False, last_error_message, last_error_details

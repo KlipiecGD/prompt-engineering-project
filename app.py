@@ -4,7 +4,7 @@ import os
 from dotenv import load_dotenv
 
 from src.config.config import config
-from src.client.llm_client import get_client, generate_synthetic_data_with_validation, modify_data_based_on_feedback
+from src.client.llm_client import get_client, generate_synthetic_data_with_validation, modify_data_with_validation
 from src.database.db_validator import PostgreSQLValidator
 
 load_dotenv()
@@ -48,6 +48,9 @@ if 'generated_data' not in st.session_state:
 
 if 'ddl_schema' not in st.session_state:
     st.session_state.ddl_schema = None
+
+if 'is_valid' not in st.session_state:
+    st.session_state.is_valid = False
 
 st.set_page_config(page_title="Data Assistant", layout="wide")
 
@@ -139,6 +142,7 @@ if st.session_state.page == "data_generation":
                 )
 
                 generated_data, is_valid, error_message, error_details = result_tuple
+                st.session_state.is_valid = is_valid
 
             # Clear placeholders
             status_placeholder.empty()
@@ -148,15 +152,13 @@ if st.session_state.page == "data_generation":
                 st.session_state.generated_data = generated_data
                 st.success(f"✅ Generated {len(generated_data)} tables! Data passed PostgreSQL validation.")
             elif generated_data and not is_valid:
-                st.session_state.generated_data = generated_data
-                st.warning(f"⚠️ Data generated but FAILED validation after {config.generation['max_retries']} retries.")
+                st.warning(f"❌ Data generated but FAILED validation after {config.generation['max_retries']} retries.")
                 st.error(f"Last Error: {error_message}")
                 st.markdown("---")
                 st.markdown("**Detailed Validation Error:**")
                 # Show exact error for debugging
                 with st.expander("View Error Details", expanded=True):
                     st.json(error_details)
-                st.info("💡 The generated data is displayed below. You can try modifying it using the Quick Edit feature or regenerate with adjusted parameters.")
             else:
                 # Generic failure (e.g., API error or initial JSON error)
                 st.error(f"❌ Failed to generate data. Please check your schema and try again.")
@@ -170,7 +172,7 @@ if st.session_state.page == "data_generation":
     
     # Second Container: Data Preview and Quick Edit
     with st.container(border=True):
-        if st.session_state.generated_data:
+        if st.session_state.generated_data and st.session_state.is_valid:
 
             table_names = list(st.session_state.generated_data.keys())
             
@@ -202,25 +204,37 @@ if st.session_state.page == "data_generation":
                 with submit_col:
                     if st.button("✏️ Submit", type="primary", width='stretch'):
                         if modification_feedback:
+                            if not db_validator:
+                                st.error("Database validator is unavailable.")
+                                st.stop()
+                            
                             with st.spinner("Analyzing feedback and modifying data..."):
-                                modified_tables = modify_data_based_on_feedback(
-                                    client,
-                                    st.session_state.generated_data,
-                                    st.session_state.ddl_schema,
-                                    modification_feedback,
-                                    temperature,
-                                    max_tokens
+                                # Modify data with validation (fetches from DB internally)
+                                updated_data, is_valid, error_message, error_details = modify_data_with_validation(
+                                    client=client,
+                                    validator=db_validator,
+                                    ddl_schema=st.session_state.ddl_schema,
+                                    user_feedback=modification_feedback,
+                                    temperature=temperature,
+                                    max_tokens=max_tokens,
+                                    max_retries=config.generation['max_retries']
                                 )
-                                if modified_tables:
-                                    # Update only the modified tables
-                                    for table_name, new_data in modified_tables.items():
-                                        st.session_state.generated_data[table_name] = new_data
-                                    
-                                    modified_table_names = ", ".join(modified_tables.keys())
-                                    st.success(f"Updated tables: {modified_table_names}")
+                                
+                                if updated_data and is_valid:
+                                    # Update session state with validated data
+                                    st.session_state.generated_data = updated_data
                                     st.rerun()
                                 else:
-                                    st.error("Failed to modify data. Please try rephrasing your request.")
+                                    # Modification failed - keep displaying original data
+                                    st.error("❌ Failed to apply modifications after validation.")
+                                    if error_message:
+                                        st.error(f"Error: {error_message}")
+                                    if error_details:
+                                        with st.expander("View Error Details", expanded=True):
+                                            st.json(error_details)
+                                    st.info("💡 Original data is still displayed. Please try rephrasing your request.")
+                                if updated_data and is_valid:
+                                    st.success(f"✅ Data modified and validated successfully!")
 
         else:
             # Show placeholder when no data is generated
