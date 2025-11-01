@@ -233,8 +233,6 @@ if st.session_state.page == "data_generation":
                                         with st.expander("View Error Details", expanded=True):
                                             st.json(error_details)
                                     st.info("💡 Original data is still displayed. Please try rephrasing your request.")
-                                if updated_data and is_valid:
-                                    st.success(f"✅ Data modified and validated successfully!")
 
         else:
             # Show placeholder when no data is generated
