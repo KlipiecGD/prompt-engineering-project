@@ -99,8 +99,8 @@ def generate_synthetic_data_with_validation(
             last_error_message = error_message
             last_error_details = error_details
 
-            logger.error(f"Validation failed: {error_message}")
-            logger.error(f"Error details: {error_details}")
+            logger.info(f"Validation failed: {error_message}")
+            logger.info(f"Error details: {error_details}")
 
             # If this was the last retry, return with failure
             if attempt == max_retries - 1:
@@ -141,7 +141,7 @@ Generated data that caused the error:
         except json.JSONDecodeError as e:
             last_error_message = f"JSON parsing error: {str(e)}"
             last_error_details = {'error_type': 'JSONDecodeError', 'error': str(e)}
-            logger.error(last_error_message)
+            logger.info(last_error_message)
             
             # If this was the last retry, return with failure
             if attempt == max_retries - 1:
@@ -155,7 +155,7 @@ Generated data that caused the error:
         except Exception as e:
             last_error_message = f"Generation error: {str(e)}"
             last_error_details = {'error_type': 'GenerationError', 'error': str(e)}
-            logger.error(last_error_message)
+            logger.info(last_error_message)
             
             # If this was the last retry, return with failure
             if attempt == max_retries - 1:
@@ -204,7 +204,7 @@ def modify_data_with_validation(
             'error': 'Could not retrieve current data'
         }
 
-    logger.debug(f"Fetched current data from DB: {list(current_data.keys())}")
+    logger.info(f"Fetched current data from DB: {list(current_data.keys())}")
 
     initial_prompt = create_modification_prompt(current_data, ddl_schema, user_feedback)
     current_prompt = initial_prompt
@@ -232,7 +232,7 @@ def modify_data_with_validation(
             )
             
             modified_tables = json.loads(response.text)
-            logger.debug(f"LLM modified tables: {list(modified_tables.keys())}")
+            logger.info(f"LLM modified tables: {list(modified_tables.keys())}")
             
             # Validate ONLY the modified tables against constraints
             is_valid, error_message, error_details = validator.validate_modified_tables(
@@ -250,7 +250,7 @@ def modify_data_with_validation(
             last_error_message = error_message
             last_error_details = error_details
             
-            logger.error(f"Validation failed: {error_message}")
+            logger.info(f"Validation failed: {error_message}")
             
             if attempt == max_retries - 1:
                 return None, False, last_error_message, last_error_details
@@ -285,7 +285,7 @@ Your modified tables that caused the error:
         except json.JSONDecodeError as e:
             last_error_message = f"JSON parsing error: {str(e)}"
             last_error_details = {'error_type': 'JSONDecodeError', 'error': str(e)}
-            logger.error(last_error_message)
+            logger.info(last_error_message)
             
             if attempt == max_retries - 1:
                 return None, False, last_error_message, last_error_details
@@ -296,7 +296,7 @@ Your modified tables that caused the error:
         except Exception as e:
             last_error_message = f"Modification error: {str(e)}"
             last_error_details = {'error_type': 'ModificationError', 'error': str(e)}
-            logger.error(last_error_message)
+            logger.info(last_error_message)
             
             if attempt == max_retries - 1:
                 return None, False, last_error_message, last_error_details

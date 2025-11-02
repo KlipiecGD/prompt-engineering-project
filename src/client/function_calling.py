@@ -22,22 +22,7 @@ def validate_synthetic_data(data: dict[str, list[dict[str, Any]]]) -> dict[str, 
     """
     Validates generated synthetic data by attempting to insert it into PostgreSQL database.
     
-    This function will:
-    1. Attempt to insert all data into the database
-    2. Check all constraints (NOT NULL, UNIQUE, CHECK, FOREIGN KEY)
-    3. Verify referential integrity
-    4. Return detailed validation results
-    
-    Args:
-        data (dict): Dictionary with table names as keys and list of records as values.
-              Example: {"users": [{"id": 1, "name": "John"}], "orders": [{"id": 1, "user_id": 1}]}
-    
-    Returns:
-        Dictionary with validation results containing:
-        - valid (bool): True if data passed all validations
-        - error_message (str): High-level error description if validation failed
-        - error_details (dict): Detailed error information including table, row, and error type
-        - suggestion (str): Guidance on how to fix the error
+    Returns detailed validation results with specific error information.
     """
     global _current_validator
     
@@ -60,22 +45,71 @@ def validate_synthetic_data(data: dict[str, list[dict[str, Any]]]) -> dict[str, 
             "suggestion": "Data is valid and has been successfully inserted!"
         }
     else:
-        # Format error details for LLM
-        suggestion = "Please fix the validation errors and regenerate the data. "
+        # Enhanced error formatting for LLM
+        suggestion = "Please fix the validation errors and regenerate the data.\n\n"
         
         if error_details:
             error_type = error_details.get('error_type', 'Unknown')
+            table = error_details.get('table', 'Unknown')
+            row_index = error_details.get('row_index', 0)
+            row_data = error_details.get('row_data', {})
+            error = error_details.get('error', '')
             
+            # Extract specific column information from PostgreSQL error
             if error_type == 'ForeignKeyViolation':
-                suggestion += "Ensure foreign keys reference existing primary keys in parent tables. Generate parent table data first."
+                # Try to extract constraint details
+                error_str = error_details.get('error', '')
+                detail = error_details.get('detail', '')
+                insertion_order = error_details.get('insertion_order', [])
+                
+                suggestion += f"FOREIGN KEY ERROR in table '{table}', row {row_index}:\n"
+                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
+                suggestion += f"PostgreSQL error: {error_str}\n"
+                if detail:
+                    suggestion += f"Detail: {detail}\n"
+                if insertion_order:
+                    suggestion += f"\nTables were inserted in this order: {insertion_order}\n"
+                suggestion += "\n"
+                suggestion += "❌ The foreign key value in this row doesn't exist in the parent table!\n\n"
+                suggestion += "Action required:\n"
+                suggestion += "1. Check which foreign key column is causing the error (see Detail above)\n"
+                suggestion += "2. Verify that the foreign key value matches a PRIMARY KEY in the parent table\n"
+                suggestion += "3. Make sure you generated the parent table data first\n"
+                suggestion += "4. Check that the value you're referencing actually exists\n"
+                suggestion += "\nExample: If employee_id=5 fails, make sure there's an employee with employee_id=5\n"
+                
             elif error_type == 'NotNullViolation':
-                suggestion += "Ensure all NOT NULL columns have values."
+                suggestion += f"NOT NULL ERROR in table '{table}', row {row_index}:\n"
+                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
+                suggestion += f"PostgreSQL error: {error}\n\n"
+                suggestion += "Action required:\n"
+                suggestion += "1. Identify which column is missing a value\n"
+                suggestion += "2. Provide a valid non-NULL value for that column\n"
+                
             elif error_type == 'UniqueViolation':
-                suggestion += "Ensure all values for UNIQUE columns are distinct."
+                suggestion += f"UNIQUE CONSTRAINT ERROR in table '{table}', row {row_index}:\n"
+                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
+                suggestion += f"PostgreSQL error: {error}\n\n"
+                suggestion += "Action required:\n"
+                suggestion += "1. Ensure all values for UNIQUE/PRIMARY KEY columns are distinct\n"
+                suggestion += "2. Check for duplicate values in the current dataset\n"
+                
             elif error_type == 'CheckViolation':
-                suggestion += "Ensure values satisfy CHECK constraints defined in the schema."
+                suggestion += f"CHECK CONSTRAINT ERROR in table '{table}', row {row_index}:\n"
+                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
+                suggestion += f"PostgreSQL error: {error}\n\n"
+                suggestion += "Action required:\n"
+                suggestion += "1. Review the CHECK constraint definition in the DDL\n"
+                suggestion += "2. Ensure values satisfy the constraint condition\n"
+                
             elif error_type == 'DataError':
-                suggestion += "Ensure data types match the schema (e.g., dates, numbers, string lengths)."
+                suggestion += f"DATA TYPE ERROR in table '{table}', row {row_index}:\n"
+                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
+                suggestion += f"PostgreSQL error: {error}\n\n"
+                suggestion += "Action required:\n"
+                suggestion += "1. Check data types in the DDL schema\n"
+                suggestion += "2. Ensure dates are in YYYY-MM-DD format\n"
+                suggestion += "3. Ensure numbers match precision/scale requirements\n"
         
         return {
             "valid": False,
@@ -87,27 +121,7 @@ def validate_synthetic_data(data: dict[str, list[dict[str, Any]]]) -> dict[str, 
 
 def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     """
-    Validates modified data by updating it in the PostgreSQL database.
-    
-    This function will:
-    1. Delete rows from modified tables
-    2. Insert new data for those tables
-    3. Check all constraints including foreign keys to unchanged tables
-    4. Use deferred constraints to handle dependencies
-    5. Return detailed validation results
-    
-    Args:
-        modified_tables (dict): Dictionary with ONLY the modified table names as keys and their complete new data as values.
-                        Must include ALL rows for each modified table, not just changed rows.
-                        Example: {"users": [{"id": 1, "name": "Jane"}, {"id": 2, "name": "John"}]}
-    
-    Returns:
-        Dictionary with validation results containing:
-        - valid (bool): True if modifications passed all validations
-        - error_message (str): High-level error description if validation failed
-        - error_details (dict): Detailed error information
-        - current_database_state (dict): Current state of all tables in database
-        - suggestion (str): Guidance on how to fix the error
+    Validates modified data with enhanced error reporting.
     """
     global _current_validator, _current_data
     
@@ -134,22 +148,35 @@ def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]]) -> 
             "suggestion": "Modifications are valid and have been successfully applied!"
         }
     else:
-        # Format error details for LLM
-        suggestion = "Please fix the validation errors in your modifications. "
+        # Enhanced error formatting
+        suggestion = "Please fix the validation errors in your modifications.\n\n"
         
         if error_details:
             error_type = error_details.get('error_type', 'Unknown')
+            table = error_details.get('table', 'Unknown')
+            row_index = error_details.get('row_index', 0)
+            row_data = error_details.get('row_data', {})
+            error = error_details.get('error', '')
             
             if error_type == 'ForeignKeyViolation':
-                suggestion += "Ensure foreign keys in modified tables reference existing primary keys. Check references to unmodified tables."
+                suggestion += f"FOREIGN KEY ERROR in modified table '{table}', row {row_index}:\n"
+                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
+                suggestion += f"PostgreSQL error: {error}\n\n"
+                suggestion += "Action required:\n"
+                suggestion += "1. Check if the foreign key references an unmodified table\n"
+                suggestion += "2. Ensure referenced values exist in parent tables\n"
+                suggestion += "3. If parent data was modified, include it in modified_tables\n"
+                suggestion += f"\nCurrent database state:\n{json.dumps(_current_data, indent=2)}\n"
+                
             elif error_type == 'NotNullViolation':
-                suggestion += "Ensure all NOT NULL columns have values in the modified data."
+                suggestion += f"NOT NULL ERROR in modified table '{table}', row {row_index}:\n"
+                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
+                suggestion += f"PostgreSQL error: {error}\n\n"
+                
             elif error_type == 'UniqueViolation':
-                suggestion += "Ensure all values for UNIQUE columns are distinct in the modified data."
-            elif error_type == 'CheckViolation':
-                suggestion += "Ensure values satisfy CHECK constraints defined in the schema."
-            elif error_type == 'DataError':
-                suggestion += "Ensure data types match the schema."
+                suggestion += f"UNIQUE CONSTRAINT ERROR in modified table '{table}', row {row_index}:\n"
+                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
+                suggestion += f"PostgreSQL error: {error}\n\n"
         
         return {
             "valid": False,
@@ -257,7 +284,7 @@ def generate_synthetic_data_with_function_calling(
     prompt = create_generation_prompt(ddl_schema, user_instructions, num_rows)
     prompt += """
 
-IMPORTANT: After generating the data, you MUST call the validate_synthetic_data function to check if it's valid.
+IMPORTANT: After generating the data, YOU MUST CALL the validate_synthetic_data function to check if it's valid.
 If validation fails, analyze the error details and suggestion, then regenerate the data with corrections again using the function calling approach.
 Continue this process until the data passes validation. Pay attention to referential integrity and constraints.
 """
@@ -288,7 +315,7 @@ Continue this process until the data passes validation. Pay attention to referen
             
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
-                logger.warning(f"⚠️ Empty or malformed response from LLM")
+                logger.info(f"⚠️ Empty or malformed response from LLM")
                 logger.info(f"Response: {response}")
                 return None, False, "Empty response from LLM", None
             
@@ -311,7 +338,7 @@ Continue this process until the data passes validation. Pay attention to referen
                         logger.info("✅ Validation successful!")
                         return data_to_validate, True, None, None
                     else:
-                        logger.error(f"❌ Validation failed: {function_response['error_message']}")
+                        logger.info(f"❌ Validation failed: {function_response['error_message']}")
 
                         # Add function call and response to conversation
                         messages.append({
@@ -348,11 +375,11 @@ Continue this process until the data passes validation. Pay attention to referen
                     except json.JSONDecodeError:
                         return None, False, "LLM did not call validation function or return valid JSON", None
                 else:
-                    logger.warning(f"⚠️ Unexpected response part structure: {part}")
+                    logger.info(f"⚠️ Unexpected response part structure: {part}")
                     return None, False, "Unexpected response structure from LLM", None
         
         except Exception as e:
-            logger.error(f"❌ Error in iteration {iterations}: {e}")
+            logger.info(f"❌ Error in iteration {iterations}: {e}")
             import traceback
             traceback.print_exc()
             return None, False, f"Function calling error: {str(e)}", {
@@ -360,7 +387,7 @@ Continue this process until the data passes validation. Pay attention to referen
                 'error': str(e)
             }
     
-    logger.warning(f"⚠️ Max iterations ({max_iterations}) reached")
+    logger.info(f"⚠️ Max iterations ({max_iterations}) reached")
     return None, False, f"Max iterations reached without valid data", None
 
 
@@ -400,13 +427,13 @@ def modify_data_with_function_calling(
             'error': 'Could not retrieve current data'
         }
     
-    logger.debug(f"Fetched current data from DB: {list(_current_data.keys())}")
+    logger.info(f"Fetched current data from DB: {list(_current_data.keys())}")
     
     # Initial prompt
     prompt = create_modification_prompt(_current_data, ddl_schema, user_feedback)
     prompt += """
 
-IMPORTANT: After modifying the data, you MUST call the validate_modified_data function to check if it's valid.
+IMPORTANT: After modifying the data, you MUST CALL the validate_modified_data function to check if it's valid.
 Pass ONLY the tables you modified (with ALL their rows) to the function.
 If validation fails, analyze the error details and suggestion, then regenerate with corrections, again using function calling.
 Continue until the data passes validation.
@@ -438,7 +465,7 @@ Continue until the data passes validation.
             
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
-                logger.warning(f"⚠️ Empty or malformed response from LLM")
+                logger.info(f"⚠️ Empty or malformed response from LLM")
                 logger.info(f"Response: {response}")
                 return None, False, "Empty response from LLM", None
             
@@ -463,7 +490,7 @@ Continue until the data passes validation.
                         final_data.update(modified_tables)
                         return final_data, True, None, None
                     else:
-                        logger.warning(f"❌ Validation failed: {function_response['error_message']}")
+                        logger.info(f"❌ Validation failed: {function_response['error_message']}")
                         
                         # Add function call and response to conversation
                         messages.append({
@@ -499,7 +526,7 @@ Continue until the data passes validation.
                     return None, False, "LLM did not call validation function or return valid JSON", None
         
         except Exception as e:
-            logger.error(f"❌ Error in iteration {iterations}: {e}")
+            logger.info(f"❌ Error in iteration {iterations}: {e}")
             import traceback
             traceback.print_exc()
             return None, False, f"Function calling error: {str(e)}", {
@@ -507,5 +534,5 @@ Continue until the data passes validation.
                 'error': str(e)
             }
     
-    logger.warning(f"⚠️ Max iterations ({max_iterations}) reached")
+    logger.info(f"⚠️ Max iterations ({max_iterations}) reached")
     return None, False, f"Max iterations reached without valid modifications", None

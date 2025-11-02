@@ -11,6 +11,8 @@ SYSTEM_PROMPT = """You are an expert database synthetic data generator. Your tas
 3. Generate data in the correct order (parent tables before child tables with foreign keys)
 4. Ensure referential integrity across all tables
 
+IMPORTANT: If you are provided with function call definitions, YOU MUST CALL them to validate, generate or modify data as needed.
+
 CRITICAL RULES FOR FOREIGN KEYS AND CIRCULAR DEPENDENCIES:
 - If a table has a self-referencing foreign key or circular dependency (e.g., Departments.manager_id references Employees.employee_id, but Employees.department_id references Departments.department_id):
   * Set the circular foreign key to NULL in initial rows

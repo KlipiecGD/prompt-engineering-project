@@ -49,7 +49,7 @@ class PostgreSQLValidator:
             self.cursor = self.conn.cursor()
             return True
         except Exception as e:
-            logger.error(f"Connection error: {e}")
+            logger.info(f"Connection error: {e}")
             return False
     
     def disconnect(self):
@@ -109,8 +109,8 @@ class PostgreSQLValidator:
             """)
             actual_tables = {table[0].lower(): table[0] for table in self.cursor.fetchall()}
 
-            logger.debug(f"Available tables in database: {list(actual_tables.values())}")
-            logger.debug(f"Tables in generated data: {list(generated_data.keys())}")
+            logger.info(f"Available tables in database: {list(actual_tables.values())}")
+            logger.info(f"Tables in generated data: {list(generated_data.keys())}")
 
         except Exception as e:
             return False, f"Error fetching table list: {str(e)}", {
@@ -121,6 +121,9 @@ class PostgreSQLValidator:
         # Begin transaction
         try:
             self.cursor.execute("BEGIN")
+
+            # Temporarily disable foreign key checks for insertion
+            self.cursor.execute("SET CONSTRAINTS ALL DEFERRED")
             
             # Insert data table by table
             for table_name, rows in generated_data.items():
@@ -234,9 +237,9 @@ class PostgreSQLValidator:
         try:
             # Ensure connection is active
             if not self.conn or self.conn.closed:
-                logger.debug("Connection closed, reconnecting...")
+                logger.info("Connection closed, reconnecting...")
                 if not self.connect():
-                    logger.error("Failed to reconnect to database")
+                    logger.info("Failed to reconnect to database")
                     return None
             
             # Get all table names
@@ -274,11 +277,11 @@ class PostgreSQLValidator:
                 
                 all_data[table_name] = table_data
             
-            logger.debug(f"Fetched data from {len(all_data)} tables")
+            logger.info(f"Fetched data from {len(all_data)} tables")
             return all_data
             
         except Exception as e:
-            logger.error(f"Error fetching data from database: {e}")
+            logger.info(f"Error fetching data from database: {e}")
             return None
         
     def _convert_to_json_serializable(self, value: any) -> any:
@@ -346,7 +349,7 @@ class PostgreSQLValidator:
                 self.cursor.execute(
                     sql.SQL("DELETE FROM {}").format(sql.Identifier(actual_table_name))
                 )
-                logger.debug(f"Deleted all rows from table: {actual_table_name}")
+                logger.info(f"Deleted all rows from table: {actual_table_name}")
             
             # Insert new data into modified tables
             for table_name, rows in modified_tables.items():
@@ -429,7 +432,7 @@ class PostgreSQLValidator:
             # Commit will check all deferred constraints
             # If we got here, all modifications succeeded
             self.conn.commit()
-            logger.debug(f"✅ Successfully modified {len(modified_tables)} table(s)")
+            logger.info(f"✅ Successfully modified {len(modified_tables)} table(s)")
             return True, None, None
         
         except Exception as e:

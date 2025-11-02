@@ -56,5 +56,5 @@ def setup_logger(
 # Initialize the global logger
 logger = setup_logger(
     name="app",
-    level=logging.ERROR,
+    level=logging.INFO,
 )

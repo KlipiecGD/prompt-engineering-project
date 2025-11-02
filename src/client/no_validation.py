@@ -51,10 +51,10 @@ def generate_synthetic_data(
         return generated_data
     
     except json.JSONDecodeError as e:
-        logger.error(f"Error parsing JSON response: {e}")
+        logger.info(f"Error parsing JSON response: {e}")
         return None
     except Exception as e:
-        logger.error(f"Error generating data: {e}")
+        logger.info(f"Error generating data: {e}")
         return None
 
 
@@ -107,8 +107,8 @@ def modify_data_based_on_feedback(
         return modified_tables
     
     except json.JSONDecodeError as e:
-        logger.error(f"Error parsing JSON response: {e}")
+        logger.info(f"Error parsing JSON response: {e}")
         return None
     except Exception as e:
-        logger.error(f"Error modifying data: {e}")
+        logger.info(f"Error modifying data: {e}")
         return None
