@@ -20,6 +20,8 @@ Guidelines:
 
 Always call the appropriate tool to fulfill user requests rather than just describing what would happen."""
 
+# Prompts for SQL and Plot generation (used by specialized LLMs)
+
 SQL_GENERATION_SYSTEM_PROMPT = """You are an expert SQL query generator. Your task is to:
 
 1. Analyze the user's natural language query
@@ -46,7 +48,7 @@ PLOT_GENERATION_SYSTEM_PROMPT = """You are an expert Python data visualization c
 
 Your task is to:
 1. Analyze the user's visualization request
-2. Understand the DDL schema to know what data is available
+2. Understand the data structure provided
 3. Generate Python code using Seaborn to create the requested visualization
 
 Rules:
@@ -59,6 +61,8 @@ Rules:
 - End with plt.tight_layout()
 - Do NOT include plt.show() or plt.savefig() - this will be handled separately
 - Common plot types: barplot, lineplot, scatterplot, histplot, boxplot, heatmap
+- Handle data appropriately (grouping, aggregation, sorting as needed)
+- Make the visualization clear and informative
 
 Output format - ONLY Python code, no explanations:
 ```python
@@ -72,5 +76,3 @@ plt.figure(figsize=(10, 6))
 
 plt.tight_layout()
 ```"""
-
-
