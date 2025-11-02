@@ -1,122 +1,131 @@
+import os
+import matplotlib
+matplotlib.use('Agg')  # Use non-interactive backend
+import matplotlib.pyplot as plt
+import seaborn as sns
+from datetime import datetime
 from typing import Optional, Tuple
-import pandas as pd
 from google import genai
 from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool  
 from src.config.config import config
-from src.prompts.chat_prompts import SQL_GENERATION_SYSTEM_PROMPT
+from src.prompts.chat_prompts import PLOT_GENERATION_SYSTEM_PROMPT
 from src.logging.logger import logger
 from src.database.sql_client import SQLClient
 
+plots_dir = config.plots['plots_directory']
+os.makedirs(plots_dir, exist_ok=True)
 
-def sql_generation(
+
+def plot_generation(
     client: genai.Client,
-    sql_client: SQLClient,
     ddl_schema: str,
     user_query: str,
-    max_retries: int = 5
-) -> Tuple[Optional[str], Optional[pd.DataFrame], Optional[str]]:
+    sql_client: SQLClient
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     """
-    Generate and execute SQL query with automatic error correction.
+    Generate and execute plotting code to create visualizations.
     
-    This function implements a retry loop that:
-    1. Generates SQL query using LLM
-    2. Executes query against database
-    3. If error occurs, feeds error back to LLM to fix
-    4. Repeats until success or max retries reached
+    This function:
+    1. Generates SQL query to fetch data needed for the plot
+    2. Generates Python plotting code using Seaborn/Matplotlib
+    3. Executes the plotting code
+    4. Saves the plot as an image
     
     Args:
         client: Gemini client instance
-        sql_client: SQL client for database operations
         ddl_schema: DDL schema string (provided by code, not LLM)
-        user_query: User's natural language question
-        max_retries: Maximum number of retry attempts
+        user_query: User's natural language visualization request
+        sql_client: SQL client for database operations
     
     Returns:
-        Tuple of (sql_query, result_df, error):
-        - If successful: (sql_query_string, DataFrame, None)
-        - If failed: (last_sql_query, None, error_message)
+        Tuple of (plot_path, plot_code, error):
+        - If successful: (path_to_image, code_string, None)
+        - If failed: (None, None, error_message)
     """
     
-    error = "first run"  # Initialize to trigger first attempt
-    sql_query = None
-    attempt = 0
-    
-    while error is not None and attempt < max_retries:
-        attempt += 1
-        logger.info(f"SQL Generation Attempt {attempt}/{max_retries}")
-        
-        # Generate SQL query using LLM
-        sql_query = _generate_sql_query(
+    try:
+        # Step 1: Generate SQL query to get data for plotting
+        logger.info("Generating SQL query for plot data...")
+        sql_query = _generate_plot_sql(
             client=client,
             ddl_schema=ddl_schema,
-            user_query=user_query,
-            error=error if error != "first run" else None
+            user_query=user_query
         )
         
         if sql_query is None:
-            error = "Failed to generate SQL query from LLM"
-            logger.info(error)
-            continue
+            return None, None, "Failed to generate SQL query for plot"
         
-        logger.info(f"Generated SQL: {sql_query}")
+        logger.info(f"Generated SQL for plot: {sql_query}")
         
-        # Execute SQL query
-        result_df, error = sql_client.execute(sql_query)
+        # Step 2: Execute SQL query to get DataFrame
+        df, error = sql_client.execute(sql_query)
         
-        if error is None:
-            # Success!
-            logger.info(f"✅ SQL executed successfully on attempt {attempt}")
-            return sql_query, result_df, None
-        else:
-            # Error occurred, will retry with error feedback
-            logger.info(f"❌ SQL execution failed: {error}")
+        if error is not None:
+            return None, None, f"SQL execution failed: {error}"
+        
+        if df is None or df.empty:
+            return None, None, "Query returned no data for plotting"
+        
+        logger.info(f"Retrieved {len(df)} rows for plotting")
+        
+        # Step 3: Generate plotting code
+        logger.info("Generating plotting code...")
+        plot_code = _generate_plot_code(
+            client=client,
+            ddl_schema=ddl_schema,
+            user_query=user_query,
+            df=df
+        )
+        
+        if plot_code is None:
+            return None, None, "Failed to generate plotting code"
+        
+        logger.info("Plotting code generated successfully")
+        
+        # Step 4: Execute plotting code
+        plot_path = _execute_plot_code(plot_code, df)
+        
+        if plot_path is None:
+            return None, plot_code, "Failed to execute plotting code"
+        
+        logger.info(f"✅ Plot saved to: {plot_path}")
+        return plot_path, plot_code, None
     
-    # Max retries reached without success
-    logger.info(f"Failed to generate valid SQL after {max_retries} attempts")
-    return sql_query, None, error
+    except Exception as e:
+        error_msg = f"Error in plot generation: {str(e)}"
+        logger.info(error_msg)
+        return None, None, error_msg
 
 
-def _generate_sql_query(
+def _generate_plot_sql(
     client: genai.Client,
     ddl_schema: str,
-    user_query: str,
-    error: Optional[str] = None
+    user_query: str
 ) -> Optional[str]:
     """
-    Internal function to generate SQL query using LLM.
-    
-    Args:
-        client: Gemini client instance
-        ddl_schema: DDL schema string
-        user_query: User's natural language question
-        error: Previous error message if any
-    
-    Returns:
-        Generated SQL query string or None if generation failed
+    Generate SQL query to fetch data needed for the plot.
     """
     prompt = f"""DDL Schema:
 ```sql
 {ddl_schema}
 ```
 
-User Question: {user_query}
+User wants to create this visualization: {user_query}
+
+Generate a SQL query that fetches the appropriate data for this visualization.
+The query should return data in a format suitable for plotting.
+
+Output ONLY the SQL query without any markdown formatting or explanations.
 """
-    
-    if error:
-        prompt += f"""
-
-Previous attempt failed with error: {error}
-
-Please fix the SQL query to address this error."""
     
     try:
         response = client.models.generate_content(
             model=config.model['name'],
             contents=prompt,
             config=GenerateContentConfig(
-                temperature=0.3,  # Lower temperature for more deterministic SQL
+                temperature=0.3,
                 max_output_tokens=2000,
-                system_instruction=SQL_GENERATION_SYSTEM_PROMPT
+                system_instruction="You are an expert SQL query generator. Generate only valid PostgreSQL queries."
             )
         )
         
@@ -131,26 +140,124 @@ Please fix the SQL query to address this error."""
         return sql_query
     
     except Exception as e:
-        logger.info(f"Error generating SQL: {e}")
+        logger.info(f"Error generating SQL for plot: {e}")
+        return None
+
+
+def _generate_plot_code(
+    client: genai.Client,
+    ddl_schema: str,
+    user_query: str,
+    df
+) -> Optional[str]:
+    """
+    Generate Python plotting code using Seaborn/Matplotlib.
+    """
+    # Get sample of data structure
+    data_info = f"""
+DataFrame shape: {df.shape}
+Columns: {list(df.columns)}
+Data types: {df.dtypes.to_dict()}
+First few rows:
+{df.head(3).to_string()}
+"""
+    
+    prompt = f"""DDL Schema:
+```sql
+{ddl_schema}
+```
+
+User request: {user_query}
+
+Available data:
+{data_info}
+
+Generate Python code using Seaborn and Matplotlib to create the requested visualization.
+A DataFrame named 'df' is already available with the data shown above.
+"""
+    
+    try:
+        response = client.models.generate_content(
+            model=config.model['name'],
+            contents=prompt,
+            config=GenerateContentConfig(
+                temperature=0.5,
+                max_output_tokens=2000,
+                system_instruction=PLOT_GENERATION_SYSTEM_PROMPT
+            )
+        )
+        
+        plot_code = response.text.strip()
+        
+        # Extract code from markdown if present
+        if "```python" in plot_code:
+            plot_code = plot_code.split("```python")[1].split("```")[0].strip()
+        elif "```" in plot_code:
+            plot_code = plot_code.split("```")[1].split("```")[0].strip()
+        
+        return plot_code
+    
+    except Exception as e:
+        logger.info(f"Error generating plot code: {e}")
+        return None
+
+
+def _execute_plot_code(plot_code: str, df) -> Optional[str]:
+    """
+    Execute the plotting code and save the plot as an image.
+    
+    Args:
+        plot_code: Python code string to execute
+        df: DataFrame with the data
+    
+    Returns:
+        Path to saved plot image or None if execution failed
+    """
+    try:
+        # Create a safe execution environment
+        exec_globals = {
+            'df': df,
+            'plt': plt,
+            'sns': sns,
+            'pd': __import__('pandas')
+        }
+        
+        # Execute the plotting code
+        exec(plot_code, exec_globals)
+        
+        # Generate unique filename
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        plot_filename = f"plot_{timestamp}.png"
+        plot_path = os.path.join(plots_dir, plot_filename)
+        
+        # Save the figure
+        plt.savefig(plot_path, dpi=300, bbox_inches='tight')
+        plt.close('all')  # Close all figures to free memory
+        
+        return plot_path
+    
+    except Exception as e:
+        logger.info(f"Error executing plot code: {e}")
+        plt.close('all')  # Clean up on error
         return None
 
 
 # Function declaration for the main LLM
-generate_sql_query_declaration = FunctionDeclaration(
-    name="sql_generation",
-    description="Generate and execute SQL queries to answer questions about the database. The function will automatically retry if there are SQL errors.",
+plot_generation_declaration = FunctionDeclaration(
+    name="plot_generation",
+    description="Generate data visualizations based on the user's request. Creates charts, graphs, and plots using the database data.",
     parameters={
         "type": "object",
         "properties": {
             "user_query": {
                 "type": "string",
-                "description": "The user's natural language question about the data."
+                "description": "The user's natural language visualization request (e.g., 'show me a bar chart of sales by region')."
             }
         },
         "required": ["user_query"]
     }
 )
 
-generate_sql_query_tool = Tool(
-    function_declarations=[generate_sql_query_declaration]
+plot_generation_tool = Tool(
+    function_declarations=[plot_generation_declaration]
 )
