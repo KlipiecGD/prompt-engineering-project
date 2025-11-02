@@ -4,15 +4,9 @@ import os
 from dotenv import load_dotenv
 
 from src.config.config import config
-from src.client.llm_client import get_client, generate_synthetic_data_with_validation, modify_data_with_validation
-from src.database.db_validator import PostgreSQLValidator
-
-load_dotenv()
-host = os.getenv("POSTGRES_HOST")
-port = os.getenv("POSTGRES_PORT")
-database = os.getenv("POSTGRES_DB")
-user = os.getenv("POSTGRES_USER")
-password = os.getenv("POSTGRES_PASSWORD")
+from src.client.client_setup import get_client
+from src.client.validation import generate_synthetic_data_with_validation, modify_data_with_validation
+from src.database.db_validator import get_postgresql_validator
 
 # Initialize client (cached to avoid recreating)
 @st.cache_resource
@@ -22,18 +16,7 @@ def initialize_client():
 # Initialize the database connection
 @st.cache_resource
 def initialize_db_validator():
-    validator = PostgreSQLValidator(
-        host=host,
-        port=port,
-        database=database,
-        user=user,
-        password=password
-    )
-    if validator.connect():
-        return validator
-    else:
-        st.error("Failed to connect to the database.")
-        return None
+    return get_postgresql_validator()
 
 
 client = initialize_client()

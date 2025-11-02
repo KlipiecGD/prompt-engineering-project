@@ -2,7 +2,8 @@ import streamlit as st
 import pandas as pd
 
 from src.config.config import config
-from src.client.llm_client import get_client, generate_synthetic_data, modify_data_based_on_feedback
+from src.client.client_setup import get_client
+from src.client.no_validation import generate_synthetic_data, modify_data_based_on_feedback
 
 # Initialize client (cached to avoid recreating)
 @st.cache_resource

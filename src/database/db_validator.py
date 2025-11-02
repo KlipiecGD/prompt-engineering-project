@@ -3,6 +3,17 @@ from psycopg2 import sql, errors
 from typing import Optional
 from decimal import Decimal
 from datetime import date, datetime, time
+from dotenv import load_dotenv
+import os
+
+from src.logging.logger import logger
+
+load_dotenv()
+host = os.getenv("POSTGRES_HOST")
+port = os.getenv("POSTGRES_PORT")
+database = os.getenv("POSTGRES_DB")
+user = os.getenv("POSTGRES_USER")
+password = os.getenv("POSTGRES_PASSWORD")
 
 class PostgreSQLValidator:
     """Validates generated data by attempting to insert it into PostgreSQL."""
@@ -26,15 +37,19 @@ class PostgreSQLValidator:
         }
         self.conn = None
         self.cursor = None
-    
-    def connect(self):
-        """Establish connection to PostgreSQL."""
+
+    def connect(self) -> bool:
+        """
+        Establish connection to PostgreSQL.
+        Returns:
+            bool: True if connection is successful, False otherwise
+        """
         try:
             self.conn = psycopg2.connect(**self.connection_params)
             self.cursor = self.conn.cursor()
             return True
         except Exception as e:
-            print(f"Connection error: {e}")
+            logger.error(f"Connection error: {e}")
             return False
     
     def disconnect(self):
@@ -52,10 +67,10 @@ class PostgreSQLValidator:
             ddl_schema (str): DDL schema string
             
         Returns:
-            Tuple of (success: bool, error_message: Optional[str])
+            tuple: Tuple of (success: bool, error_message: Optional[str])
         """
         try:
-            # Drop existing tables first (in reverse order to handle foreign keys)
+            # Drop existing tables first 
             self.cursor.execute("""
                 SELECT tablename FROM pg_tables 
                 WHERE schemaname = 'public'
@@ -84,7 +99,7 @@ class PostgreSQLValidator:
             generated_data (dict[str, list[dict]]): Dictionary with table names as keys and list of records as values
 
         Returns:
-            Tuple of (success: bool, error_message: Optional[str], error_details: Optional[dict])
+            tuple: Tuple of (success: bool, error_message: Optional[str], error_details: Optional[dict])
         """
         # Get actual table names from database (case-insensitive mapping)
         try:
@@ -93,8 +108,10 @@ class PostgreSQLValidator:
                 WHERE schemaname = 'public'
             """)
             actual_tables = {table[0].lower(): table[0] for table in self.cursor.fetchall()}
-            # print(f"Available tables in database: {list(actual_tables.values())}")
-            # print(f"Tables in generated data: {list(generated_data.keys())}")
+
+            logger.debug(f"Available tables in database: {list(actual_tables.values())}")
+            logger.debug(f"Tables in generated data: {list(generated_data.keys())}")
+
         except Exception as e:
             return False, f"Error fetching table list: {str(e)}", {
                 'error_type': 'DatabaseError',
@@ -217,9 +234,9 @@ class PostgreSQLValidator:
         try:
             # Ensure connection is active
             if not self.conn or self.conn.closed:
-                print("Connection closed, reconnecting...")
+                logger.debug("Connection closed, reconnecting...")
                 if not self.connect():
-                    print("Failed to reconnect to database")
+                    logger.error("Failed to reconnect to database")
                     return None
             
             # Get all table names
@@ -257,15 +274,21 @@ class PostgreSQLValidator:
                 
                 all_data[table_name] = table_data
             
-            print(f"Fetched data from {len(all_data)} tables")
+            logger.debug(f"Fetched data from {len(all_data)} tables")
             return all_data
             
         except Exception as e:
-            print(f"Error fetching data from database: {e}")
+            logger.error(f"Error fetching data from database: {e}")
             return None
         
-    def _convert_to_json_serializable(self, value):
-        """Convert PostgreSQL types to JSON-serializable Python types."""
+    def _convert_to_json_serializable(self, value: any) -> any:
+        """
+        Convert PostgreSQL types to JSON-serializable Python types.
+        Args:
+            value (any): Value to convert
+        Returns:
+            JSON-serializable value
+        """
         
         if isinstance(value, (date, datetime)):
             return value.isoformat()
@@ -287,11 +310,10 @@ class PostgreSQLValidator:
         Other tables remain untouched.
         
         Args:
-            modified_tables: Dictionary with only the modified table names and their new data
-            all_current_data: Dictionary with all current data (for context)
+            modified_tables (dict[str, list[dict]]): Dictionary with only the modified table names and their new data
         
         Returns:
-            Tuple of (success: bool, error_message: Optional[str], error_details: Optional[dict])
+            tuple: Tuple of (success: bool, error_message: Optional[str], error_details: Optional[dict])
         """
         try:
             # Get actual table names from database
@@ -324,7 +346,7 @@ class PostgreSQLValidator:
                 self.cursor.execute(
                     sql.SQL("DELETE FROM {}").format(sql.Identifier(actual_table_name))
                 )
-                print(f"Deleted all rows from table: {actual_table_name}")
+                logger.debug(f"Deleted all rows from table: {actual_table_name}")
             
             # Insert new data into modified tables
             for table_name, rows in modified_tables.items():
@@ -407,7 +429,7 @@ class PostgreSQLValidator:
             # Commit will check all deferred constraints
             # If we got here, all modifications succeeded
             self.conn.commit()
-            print(f"✅ Successfully modified {len(modified_tables)} table(s)")
+            logger.debug(f"✅ Successfully modified {len(modified_tables)} table(s)")
             return True, None, None
         
         except Exception as e:
@@ -416,3 +438,17 @@ class PostgreSQLValidator:
                 'error_type': 'TransactionError',
                 'error': str(e)
             }
+        
+def get_postgresql_validator() -> PostgreSQLValidator:
+    """
+    Helper function to create a PostgreSQLValidator instance with env vars.
+    Returns:
+        PostgreSQLValidator instance
+    """
+    return PostgreSQLValidator(
+        host=host,
+        port=port,
+        database=database,
+        user=user,
+        password=password
+    )

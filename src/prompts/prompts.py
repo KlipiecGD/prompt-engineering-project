@@ -1,5 +1,6 @@
 import json
 
+# System prompt for the LLM to generate synthetic data based on DDL schema
 SYSTEM_PROMPT = """You are an expert database synthetic data generator. Your task is to:
 
 1. Parse DDL schemas to understand table structures, relationships, and constraints
@@ -62,6 +63,7 @@ Requirements:
 - If user did not specify a number of rows, generate approximately {num_rows} rows for each table
 - Ensure referential integrity (foreign keys must reference existing primary keys)
 - Generate data in dependency order (parent tables first)
+- Follow all constraints (NOT NULL, UNIQUE, CHECK, FOREIGN KEY)
 
 
 Additional Instructions:
