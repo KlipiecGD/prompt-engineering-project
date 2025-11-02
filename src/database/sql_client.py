@@ -1,6 +1,8 @@
 import psycopg2
 import pandas as pd
-from typing import Optional
+from typing import Optional, Any
+from decimal import Decimal
+from datetime import date, datetime, time
 import os
 from dotenv import load_dotenv
 
@@ -12,6 +14,7 @@ port = os.getenv("POSTGRES_PORT")
 database = os.getenv("POSTGRES_DB")
 user = os.getenv("POSTGRES_USER")
 password = os.getenv("POSTGRES_PASSWORD")
+
 
 class SQLClient:
     """Client for executing SQL queries against PostgreSQL database."""
@@ -37,9 +40,51 @@ class SQLClient:
         self.conn = None
         self.cursor = None
     
+    def _convert_to_json_serializable(self, value: Any) -> Any:
+        """
+        Convert PostgreSQL types to JSON-serializable Python types.
+        
+        Args:
+            value (any): Value to convert
+        
+        Returns:
+            JSON-serializable value
+        """
+        if isinstance(value, (date, datetime)):
+            return value.isoformat()
+        elif isinstance(value, time):
+            return value.isoformat()
+        elif isinstance(value, Decimal):
+            return float(value)
+        elif value is None:
+            return None
+        else:
+            return value
+    
+    def _convert_dataframe(self, df: pd.DataFrame) -> pd.DataFrame:
+        """
+        Convert all PostgreSQL types in DataFrame to JSON-serializable types.
+        
+        Args:
+            df: DataFrame with potential PostgreSQL types
+        
+        Returns:
+            DataFrame with converted values
+        """
+        if df is None or df.empty:
+            return df
+        
+        df = df.copy()
+        
+        for col in df.columns:
+            df[col] = df[col].apply(self._convert_to_json_serializable)
+        
+        return df
+    
     def connect(self) -> bool:
         """
         Establish connection to PostgreSQL.
+        
         Returns:
             True if connection is successful, False otherwise
         """
@@ -64,6 +109,7 @@ class SQLClient:
     def execute(self, sql_query: str) -> tuple[Optional[pd.DataFrame], Optional[str]]:
         """
         Execute SQL query and return results as DataFrame.
+        Automatically converts PostgreSQL types to JSON-serializable types.
         
         Args:
             sql_query (str): SQL query string to execute
@@ -91,6 +137,9 @@ class SQLClient:
                 
                 # Create DataFrame
                 df = pd.DataFrame(rows, columns=columns)
+                
+                # Convert PostgreSQL types to JSON-serializable types
+                df = self._convert_dataframe(df)
                 
                 logger.info(f"Query executed successfully. Rows returned: {len(df)}")
                 return df, None
@@ -154,10 +203,12 @@ class SQLClient:
         except Exception as e:
             logger.info(f"Error getting table info: {e}")
             return {}
-        
+
+
 def get_sql_client() -> SQLClient:
     """
     Setup and return a configured SQLClient instance.
+    
     Returns:
         SQLClient: Configured SQLClient instance
     """

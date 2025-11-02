@@ -301,7 +301,7 @@ elif st.session_state.page == "talk_to_data":
                         st.markdown("**Query Results:**")
                         result_df = message["result_df"]
                         if isinstance(result_df, pd.DataFrame) and not result_df.empty:
-                            st.dataframe(result_df, use_container_width=True, hide_index=True)
+                            st.dataframe(result_df, width='stretch', hide_index=True)
                         elif isinstance(result_df, pd.DataFrame) and result_df.empty:
                             st.info("Query returned no results.")
                     
@@ -398,7 +398,7 @@ elif st.session_state.page == "talk_to_data":
                             if not chunk["result_df"].empty:
                                 result_placeholder.dataframe(
                                     chunk["result_df"], 
-                                    use_container_width=True, 
+                                    width='stretch', 
                                     hide_index=True
                                 )
                             else:

@@ -1,8 +1,9 @@
 import json
 import traceback
 from google import genai
-from google.genai.types import FunctionDeclaration, Tool, GenerateContentConfig, Content, Part
+from google.genai.types import GenerateContentConfig, Content, Part
 from typing import Any, Generator
+import pandas as pd
 
 from src.config.config import config
 from src.prompts.chat_prompts import CHAT_SYSTEM_PROMPT
@@ -110,7 +111,7 @@ The user will ask questions about this data. Use the sql_generation and plot_gen
                         )
                         
                         if result_df is not None and final_error is None:
-                            # Success
+                            # Success - DataFrame already has JSON-serializable types from sql_client
                             yield {
                                 "type": "function_response",
                                 "function_name": function_name,
@@ -119,12 +120,15 @@ The user will ask questions about this data. Use the sql_generation and plot_gen
                                 "content": f"Query executed successfully. Retrieved {len(result_df)} rows."
                             }
                             
+                            # Sample data is already JSON-serializable (converted by sql_client)
+                            sample_data = result_df.head(5).to_dict('records')
+                            
                             function_response = {
                                 "success": True,
                                 "sql_query": sql_query,
                                 "rows_returned": len(result_df),
                                 "columns": list(result_df.columns),
-                                "sample_data": result_df.head(5).to_dict('records')
+                                "sample_data": sample_data
                             }
                         else:
                             # Failed after retries
