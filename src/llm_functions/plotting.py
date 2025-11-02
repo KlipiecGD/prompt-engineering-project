@@ -152,6 +152,5 @@ generate_sql_query_declaration = FunctionDeclaration(
 )
 
 generate_sql_query_tool = Tool(
-    function_declarations=[generate_sql_query_declaration], 
-    name="sql_generation"
+    function_declarations=[generate_sql_query_declaration]
 )
