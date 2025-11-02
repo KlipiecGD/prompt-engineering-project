@@ -1,15 +1,14 @@
 import streamlit as st
-import pandas as pd
-import os
-from dotenv import load_dotenv
+import pandas as pd 
 
 from src.config.config import config
 from src.client.client_setup import get_client
-from src.client.function_calling import (
+from src.llm_functions.function_calling import (
     generate_synthetic_data_with_function_calling,
     modify_data_with_function_calling
 )
 from src.database.db_validator import get_postgresql_validator
+from src.database.sql_client import get_sql_client
 
 # Initialize client (cached to avoid recreating)
 @st.cache_resource
@@ -21,9 +20,14 @@ def initialize_client():
 def initialize_db_validator():
     return get_postgresql_validator()
 
+@st.cache_resource
+def initialize_sql_client():
+    return get_sql_client()
+
 
 client = initialize_client()
 db_validator = initialize_db_validator()
+sql_client = initialize_sql_client()
 
 # Initialize session state
 if 'page' not in st.session_state:
@@ -37,6 +41,13 @@ if 'ddl_schema' not in st.session_state:
 
 if 'is_valid' not in st.session_state:
     st.session_state.is_valid = False
+
+if 'chat_history' not in st.session_state:
+    st.session_state.chat_history = []
+
+if 'chat_messages' not in st.session_state:
+    st.session_state.chat_messages = []
+
 
 st.set_page_config(page_title="Data Assistant", layout="wide")
 
@@ -248,12 +259,7 @@ if st.session_state.page == "data_generation":
 
 # Talk to your data page
 elif st.session_state.page == "talk_to_data":
-    
-    # Initialize chat history if not exists
-    if 'chat_history' not in st.session_state:
-        st.session_state.chat_history = []
-    
-    # Top section: Selected Schema Display
+# Top section: Selected Schema Display
     st.markdown("#### Selected Schema")
     
     # Schema selector dropdown

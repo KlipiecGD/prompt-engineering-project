@@ -65,6 +65,11 @@ class Config:
     def limits(self) -> dict[str, Any]:
         """Token limits and warnings."""
         return self._config['limits']
+    
+    @property
+    def plots(self) -> dict[str, Any]:
+        """Plots configuration."""
+        return self._config['plots']
 
 
 # Create a global config instance

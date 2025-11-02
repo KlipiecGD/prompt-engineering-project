@@ -4,7 +4,7 @@ from google.genai.types import GenerateContentConfig
 from typing import Optional
 
 from src.config.config import config
-from src.prompts.prompts import SYSTEM_PROMPT, create_generation_prompt, create_modification_prompt
+from src.prompts.generation_prompts import SYSTEM_PROMPT, create_generation_prompt, create_modification_prompt
 from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
 

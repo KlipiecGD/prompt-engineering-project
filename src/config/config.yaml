@@ -12,3 +12,7 @@ generation:
 # Token Limits and Warnings
 limits:
   max_data_size_chars: 50000  # Warn if data exceeds this size
+
+# Plots
+plots:
+  plots_directory: "generated_plots/"
