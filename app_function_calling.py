@@ -109,7 +109,7 @@ if st.session_state.page == "data_generation":
                 "Max Tokens", 
                 min_value=100, 
                 max_value=None,
-                value=16000,
+                value=25000,
                 label_visibility="collapsed"
             )
 

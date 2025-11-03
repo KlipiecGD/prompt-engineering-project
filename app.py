@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 from src.config.config import config
 from src.client.client_setup import get_client
-from src.client.validation import generate_synthetic_data_with_validation, modify_data_with_validation
+from src.llm_functions.validation import generate_synthetic_data_with_validation, modify_data_with_validation
 from src.database.db_validator import get_postgresql_validator
 
 # Initialize client (cached to avoid recreating)
