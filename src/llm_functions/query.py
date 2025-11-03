@@ -6,8 +6,9 @@ from src.config.config import config
 from src.prompts.chat_prompts import SQL_GENERATION_SYSTEM_PROMPT
 from src.logging.logger import logger
 from src.database.sql_client import SQLClient
+from src.tracing.langfuse_client import trace_llm
 
-
+@trace_llm("sql_generation")
 def sql_generation(
     client: genai.Client,
     sql_client: SQLClient,
@@ -74,7 +75,6 @@ def sql_generation(
     # Max retries reached without success
     logger.info(f"Failed to generate valid SQL after {max_retries} attempts")
     return sql_query, None, error
-
 
 def _generate_sql_query(
     client: genai.Client,

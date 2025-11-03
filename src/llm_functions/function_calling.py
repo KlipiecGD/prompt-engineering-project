@@ -9,7 +9,7 @@ from src.config.config import config
 from src.prompts.generation_prompts import create_generation_prompt, create_modification_prompt, SYSTEM_PROMPT
 from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
-from src.tracing.langfuse_client import get_langfuse
+from src.tracing.langfuse_client import trace_llm
 
 # ============================================================================
 # VALIDATION FUNCTIONS
@@ -112,7 +112,6 @@ def validate_synthetic_data(data: dict[str, list[dict[str, Any]]], validator: Po
             "error_details": error_details,
             "suggestion": suggestion
         }
-
 
 def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]], validator: PostgreSQLValidator, current_data: dict[str, Any]) -> dict[str, Any]:
     """
@@ -235,6 +234,7 @@ modification_validation_tool = Tool(function_declarations=[modification_validati
 # GENERATION WITH FUNCTION CALLING
 # ============================================================================
 
+@trace_llm("synthetic_data_generation_with_function_calling")
 def generate_synthetic_data_with_function_calling(
     client: genai.Client,
     validator: PostgreSQLValidator,
@@ -382,6 +382,7 @@ Continue this process until the data passes validation. Pay attention to referen
     return None, False, f"Max iterations reached without valid data", None
 
 
+@trace_llm("data_modification_with_function_calling")
 def modify_data_with_function_calling(
     client: genai.Client,
     validator: PostgreSQLValidator,

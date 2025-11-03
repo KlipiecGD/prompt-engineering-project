@@ -12,11 +12,12 @@ from src.config.config import config
 from src.prompts.chat_prompts import PLOT_GENERATION_SYSTEM_PROMPT
 from src.logging.logger import logger
 from src.database.sql_client import SQLClient
+from src.tracing.langfuse_client import trace_llm
 
 plots_dir = config.plots['plots_directory']
 os.makedirs(plots_dir, exist_ok=True)
 
-
+@trace_llm("plot_generation")
 def plot_generation(
     client: genai.Client,
     ddl_schema: str,
@@ -97,7 +98,6 @@ def plot_generation(
         logger.info(error_msg)
         return None, None, error_msg
 
-
 def _generate_plot_sql(
     client: genai.Client,
     ddl_schema: str,
@@ -143,7 +143,6 @@ Output ONLY the SQL query without any markdown formatting or explanations.
     except Exception as e:
         logger.info(f"Error generating SQL for plot: {e}")
         return None
-
 
 def _generate_plot_code(
     client: genai.Client,
@@ -201,7 +200,6 @@ A DataFrame named 'df' is already available with the data shown above.
     except Exception as e:
         logger.info(f"Error generating plot code: {e}")
         return None
-
 
 def _execute_plot_code(plot_code: str, df) -> Optional[str]:
     """

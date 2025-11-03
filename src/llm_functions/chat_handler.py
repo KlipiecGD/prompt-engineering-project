@@ -11,12 +11,14 @@ from src.llm_functions.query import sql_generation, generate_sql_query_tool
 from src.llm_functions.plotting import plot_generation, plot_generation_tool
 from src.logging.logger import logger
 from src.database.sql_client import SQLClient
+from src.tracing.langfuse_client import trace_llm
 
 tools = [
     generate_sql_query_tool,
     plot_generation_tool
 ]
 
+@trace_llm("chat_message_handling")
 def handle_chat_message(
         client: genai.Client,
         sql_client: SQLClient,
