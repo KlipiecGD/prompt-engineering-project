@@ -3,30 +3,25 @@ from google.genai.types import Tool, FunctionDeclaration
 from google import genai
 from google.genai.types import GenerateContentConfig
 import json
+import traceback
 
 from src.config.config import config
 from src.prompts.generation_prompts import create_generation_prompt, create_modification_prompt, SYSTEM_PROMPT
 from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
-
-
-# Global reference to validator (will be set when calling generation/modification)
-_current_validator = None
-_current_data = None
+from src.tracing.langfuse_client import get_langfuse
 
 # ============================================================================
 # VALIDATION FUNCTIONS
 # ============================================================================
 
-def validate_synthetic_data(data: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+def validate_synthetic_data(data: dict[str, list[dict[str, Any]]], validator: PostgreSQLValidator) -> dict[str, Any]:
     """
     Validates generated synthetic data by attempting to insert it into PostgreSQL database.
     
     Returns detailed validation results with specific error information.
     """
-    global _current_validator
-    
-    if not _current_validator:
+    if not validator:
         return {
             "valid": False,
             "error_message": "Database validator not available",
@@ -35,8 +30,8 @@ def validate_synthetic_data(data: dict[str, list[dict[str, Any]]]) -> dict[str, 
         }
     
     # Perform validation
-    is_valid, error_message, error_details = _current_validator.insert_data_with_validation(data)
-    
+    is_valid, error_message, error_details = validator.insert_data_with_validation(data)
+
     if is_valid:
         return {
             "valid": True,
@@ -119,13 +114,11 @@ def validate_synthetic_data(data: dict[str, list[dict[str, Any]]]) -> dict[str, 
         }
 
 
-def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]], validator: PostgreSQLValidator, current_data: dict[str, Any]) -> dict[str, Any]:
     """
     Validates modified data with enhanced error reporting.
     """
-    global _current_validator, _current_data
-    
-    if not _current_validator:
+    if not validator:
         return {
             "valid": False,
             "error_message": "Database validator not available",
@@ -135,7 +128,7 @@ def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]]) -> 
         }
     
     # Perform validation
-    is_valid, error_message, error_details = _current_validator.validate_modified_tables(
+    is_valid, error_message, error_details = validator.validate_modified_tables(
         modified_tables=modified_tables,
     )
     
@@ -144,7 +137,7 @@ def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]]) -> 
             "valid": True,
             "error_message": None,
             "error_details": None,
-            "current_database_state": _current_data,
+            "current_database_state": current_data,
             "suggestion": "Modifications are valid and have been successfully applied!"
         }
     else:
@@ -166,7 +159,7 @@ def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]]) -> 
                 suggestion += "1. Check if the foreign key references an unmodified table\n"
                 suggestion += "2. Ensure referenced values exist in parent tables\n"
                 suggestion += "3. If parent data was modified, include it in modified_tables\n"
-                suggestion += f"\nCurrent database state:\n{json.dumps(_current_data, indent=2)}\n"
+                suggestion += f"\nCurrent database state:\n{json.dumps(current_data, indent=2)}\n"
                 
             elif error_type == 'NotNullViolation':
                 suggestion += f"NOT NULL ERROR in modified table '{table}', row {row_index}:\n"
@@ -182,7 +175,7 @@ def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]]) -> 
             "valid": False,
             "error_message": error_message,
             "error_details": error_details,
-            "current_database_state": _current_data,
+            "current_database_state": current_data,
             "suggestion": suggestion
         }
 
@@ -269,8 +262,6 @@ def generate_synthetic_data_with_function_calling(
         - error message (str) if failed
         - error details (dict) if failed
     """
-    global _current_validator
-    _current_validator = validator
     
     # Ensure connection and schema
     if not validator.connect():
@@ -332,7 +323,7 @@ Continue this process until the data passes validation. Pay attention to referen
                     logger.info(f"📊 Validating tables: {list(data_to_validate.keys())}")
                     
                     # Call the actual validation function
-                    function_response = validate_synthetic_data(data_to_validate)
+                    function_response = validate_synthetic_data(data_to_validate, validator)
                     
                     if function_response["valid"]:
                         logger.info("✅ Validation successful!")
@@ -365,7 +356,7 @@ Continue this process until the data passes validation. Pay attention to referen
                     
                     try:
                         final_data = json.loads(response_text)
-                        function_response = validate_synthetic_data(final_data)
+                        function_response = validate_synthetic_data(final_data, validator)
                         
                         if function_response["valid"]:
                             return final_data, True, None, None
@@ -416,21 +407,19 @@ def modify_data_with_function_calling(
         - error message (str) if failed
         - error details (dict) if failed    
     """
-    global _current_validator, _current_data
-    _current_validator = validator
     
     # Fetch current data from database
-    _current_data = validator.fetch_all_data()
-    if not _current_data:
+    current_data = validator.fetch_all_data()
+    if not current_data:
         return None, False, "Failed to fetch current data from database", {
             'error_type': 'DatabaseFetchError',
             'error': 'Could not retrieve current data'
         }
-    
-    logger.info(f"Fetched current data from DB: {list(_current_data.keys())}")
-    
+
+    logger.info(f"Fetched current data from DB: {list(current_data.keys())}")
+
     # Initial prompt
-    prompt = create_modification_prompt(_current_data, ddl_schema, user_feedback)
+    prompt = create_modification_prompt(current_data, ddl_schema, user_feedback)
     prompt += """
 
 IMPORTANT: After modifying the data, you MUST CALL the validate_modified_data function to check if it's valid.
@@ -482,11 +471,11 @@ Continue until the data passes validation.
                     logger.info(f"📊 Validating modifications to: {list(modified_tables.keys())}")
 
                     # Call the actual validation function
-                    function_response = validate_modified_data(modified_tables)
+                    function_response = validate_modified_data(modified_tables, validator, current_data)
                     
                     if function_response["valid"]:
                         logger.info("✅ Modification validation successful!")
-                        final_data = _current_data.copy()
+                        final_data = current_data.copy()
                         final_data.update(modified_tables)
                         return final_data, True, None, None
                     else:
@@ -513,10 +502,10 @@ Continue until the data passes validation.
                 
                 try:
                     modified_tables = json.loads(response_text)
-                    function_response = validate_modified_data(modified_tables)
-                    
+                    function_response = validate_modified_data(modified_tables, validator, current_data)
+
                     if function_response["valid"]:
-                        final_data = _current_data.copy()
+                        final_data = current_data.copy()
                         final_data.update(modified_tables)
                         return final_data, True, None, None
                     else:
@@ -527,7 +516,6 @@ Continue until the data passes validation.
         
         except Exception as e:
             logger.info(f"❌ Error in iteration {iterations}: {e}")
-            import traceback
             traceback.print_exc()
             return None, False, f"Function calling error: {str(e)}", {
                 'error_type': 'FunctionCallingError',
