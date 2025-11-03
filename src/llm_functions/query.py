@@ -2,7 +2,9 @@ from typing import Optional
 import pandas as pd
 from google import genai
 from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool  
+
 from src.config.config import config
+from src.config.safety_settings import SAFETY_SETTINGS
 from src.prompts.chat_prompts import SQL_GENERATION_SYSTEM_PROMPT
 from src.logging.logger import logger
 from src.database.sql_client import SQLClient
@@ -116,7 +118,8 @@ Please fix the SQL query to address this error."""
             config=GenerateContentConfig(
                 temperature=0.3,  # Lower temperature for more deterministic SQL
                 max_output_tokens=2000,
-                system_instruction=SQL_GENERATION_SYSTEM_PROMPT
+                system_instruction=SQL_GENERATION_SYSTEM_PROMPT,
+                safety_settings=SAFETY_SETTINGS
             )
         )
         

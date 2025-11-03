@@ -6,6 +6,7 @@ import json
 import traceback
 
 from src.config.config import config
+from src.config.safety_settings import SAFETY_SETTINGS
 from src.prompts.generation_prompts import create_generation_prompt, create_modification_prompt, SYSTEM_PROMPT
 from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
@@ -300,7 +301,8 @@ Continue this process until the data passes validation. Pay attention to referen
                     temperature=temperature,
                     max_output_tokens=max_tokens,
                     tools=[validation_tool],  # Pass the Tool object
-                    system_instruction=SYSTEM_PROMPT
+                    system_instruction=SYSTEM_PROMPT,
+                    safety_settings=SAFETY_SETTINGS
                 )
             )
             
@@ -449,7 +451,8 @@ Continue until the data passes validation.
                     temperature=temperature,
                     max_output_tokens=max_tokens,
                     tools=[modification_validation_tool],  # Pass the Tool object
-                    system_instruction=SYSTEM_PROMPT
+                    system_instruction=SYSTEM_PROMPT,
+                    safety_settings=SAFETY_SETTINGS
                 )
             )
             

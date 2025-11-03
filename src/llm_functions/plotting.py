@@ -8,7 +8,9 @@ from datetime import datetime
 from typing import Optional, Tuple
 from google import genai
 from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool  
+
 from src.config.config import config
+from src.config.safety_settings import SAFETY_SETTINGS
 from src.prompts.chat_prompts import PLOT_GENERATION_SYSTEM_PROMPT
 from src.logging.logger import logger
 from src.database.sql_client import SQLClient
@@ -126,7 +128,8 @@ Output ONLY the SQL query without any markdown formatting or explanations.
             config=GenerateContentConfig(
                 temperature=0.3,
                 max_output_tokens=2000,
-                system_instruction="You are an expert SQL query generator. Generate only valid PostgreSQL queries."
+                system_instruction="You are an expert SQL query generator. Generate only valid PostgreSQL queries.",
+                safety_settings=SAFETY_SETTINGS
             )
         )
         
@@ -183,7 +186,8 @@ A DataFrame named 'df' is already available with the data shown above.
             config=GenerateContentConfig(
                 temperature=0.5,
                 max_output_tokens=2000,
-                system_instruction=PLOT_GENERATION_SYSTEM_PROMPT
+                system_instruction=PLOT_GENERATION_SYSTEM_PROMPT,
+                safety_settings=SAFETY_SETTINGS
             )
         )
         

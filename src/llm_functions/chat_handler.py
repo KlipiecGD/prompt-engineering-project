@@ -6,6 +6,7 @@ from typing import Any, Generator
 import pandas as pd
 
 from src.config.config import config
+from src.config.safety_settings import SAFETY_SETTINGS
 from src.prompts.chat_prompts import CHAT_SYSTEM_PROMPT
 from src.llm_functions.query import sql_generation, generate_sql_query_tool
 from src.llm_functions.plotting import plot_generation, plot_generation_tool
@@ -83,7 +84,8 @@ IMPORTANT: After calling a tool, DO NOT provide additional text responses. The q
                     temperature=temperature,
                     max_output_tokens=max_tokens,
                     tools=tools,
-                    system_instruction=CHAT_SYSTEM_PROMPT + "\n\n" + system_context
+                    system_instruction=CHAT_SYSTEM_PROMPT + "\n\n" + system_context,
+                    safety_settings=SAFETY_SETTINGS
                 )
             )
             
