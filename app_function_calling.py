@@ -155,7 +155,7 @@ if st.session_state.page == "data_generation":
                     st.json(error_details)
                 st.info("💡 The LLM tried multiple times but couldn't fix all validation errors.")
             else:
-                st.error(f"❌ Failed to generate data. Please check your schema and try again.")
+                st.error(f"❌ Failed to generate data. Please check your schema and try again. Consider more tokens or a different prompt.")
                 if error_message:
                     st.error(f"Error: {error_message}")
                 if error_details:
@@ -355,6 +355,11 @@ elif st.session_state.page == "talk_to_data":
                 "content": user_question
             })
             
+            # Debug logging
+            logger.info(f"=== NEW USER MESSAGE ===")
+            logger.info(f"Total messages in conversation: {len(st.session_state.chat_messages)}")
+            logger.info(f"User question: {user_question}")
+            
             # Create placeholder for streaming response
             with chat_container:
                 with st.chat_message("assistant", avatar="🤖"):
@@ -373,12 +378,11 @@ elif st.session_state.page == "talk_to_data":
             
             try:
                 # Stream the response
-                
                 for chunk in handle_chat_message(
                     client=client,
                     sql_client=sql_client,
                     ddl_schema=st.session_state.ddl_schema,
-                    messages=st.session_state.chat_messages,
+                    messages=st.session_state.chat_messages,  # Pass the full conversation
                     temperature=0.7,
                     max_tokens=4000
                 ):
@@ -398,7 +402,7 @@ elif st.session_state.page == "talk_to_data":
                             if not chunk["result_df"].empty:
                                 result_placeholder.dataframe(
                                     chunk["result_df"], 
-                                    width='stretch', 
+                                    width='stretch',
                                     hide_index=True
                                 )
                             else:
@@ -432,20 +436,73 @@ elif st.session_state.page == "talk_to_data":
                         status_placeholder.empty()
                         break
                 
-                # Add assistant message to chat history
+                # Add assistant message to chat history (for display)
                 st.session_state.chat_history.append(assistant_message)
                 
-                # Add assistant response to messages for LLM
-                # (This will be reconstructed from the function responses)
-                if "text" in assistant_message:
+                # Add assistant response to messages (for LLM context)
+                # Create a concise summary of what was done
+                if "sql_query" in assistant_message and "result_df" in assistant_message:
+                    # SQL query was executed
+                    result_count = len(assistant_message["result_df"])
+                    summary = f"I executed a SQL query and returned {result_count} result(s)."
+                    
                     st.session_state.chat_messages.append({
                         "role": "assistant",
-                        "content": assistant_message.get("text", "Response generated successfully.")
+                        "content": summary
                     })
+                    logger.info(f"Added SQL response to conversation: {summary}")
+                    
+                elif "plot_path" in assistant_message:
+                    # Visualization was created
+                    summary = "I created a visualization based on the data."
+                    
+                    st.session_state.chat_messages.append({
+                        "role": "assistant",
+                        "content": summary
+                    })
+                    logger.info(f"Added plot response to conversation: {summary}")
+                    
+                elif "text" in assistant_message:
+                    # Text response was given
+                    st.session_state.chat_messages.append({
+                        "role": "assistant",
+                        "content": assistant_message["text"]
+                    })
+                    logger.info(f"Added text response to conversation")
+                    
+                elif "error" in assistant_message:
+                    # Error occurred
+                    summary = f"An error occurred: {assistant_message['error']}"
+                    
+                    st.session_state.chat_messages.append({
+                        "role": "assistant",
+                        "content": summary
+                    })
+                    logger.info(f"Added error response to conversation")
+                
+                else:
+                    # Fallback - something was done but we're not sure what
+                    summary = "Request completed."
+                    
+                    st.session_state.chat_messages.append({
+                        "role": "assistant",
+                        "content": summary
+                    })
+                    logger.info(f"Added generic response to conversation")
+                
+                # Debug: Log final state
+                logger.info(f"Conversation now has {len(st.session_state.chat_messages)} total messages")
                 
             except Exception as e:
-                st.error(f"Error processing request: {e}")
-                logger.info(f"Chat error: {e}")
+                error_msg = f"Error processing request: {str(e)}"
+                st.error(error_msg)
+                logger.info(f"Chat error: {error_msg}")
+                
+                # Still add error to conversation
+                st.session_state.chat_messages.append({
+                    "role": "assistant",
+                    "content": f"Error: {str(e)}"
+                })
             
             # Rerun to show new messages
             st.rerun()
