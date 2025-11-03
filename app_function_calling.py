@@ -258,9 +258,12 @@ if st.session_state.page == "data_generation":
                 )
             with submit_col:
                 st.button("✏️ Submit", type="primary", width='stretch', disabled=True)
-
 # Talk to your data page
 elif st.session_state.page == "talk_to_data":
+    # Initialize processing flag if not exists
+    if 'is_processing' not in st.session_state:
+        st.session_state.is_processing = False
+    
     # Top section: Selected Schema Display
     st.markdown("#### Selected Schema")
     
@@ -317,8 +320,141 @@ elif st.session_state.page == "talk_to_data":
                     if "error" in message:
                         st.error(f"❌ {message['error']}")
         
+        # If processing, show the assistant's response being generated
+        if st.session_state.is_processing:
+            with st.chat_message("assistant", avatar="🤖"):
+                status_placeholder = st.empty()
+                sql_placeholder = st.empty()
+                result_placeholder = st.empty()
+                plot_placeholder = st.empty()
+                
+                # Initialize assistant message
+                assistant_message = {
+                    "role": "assistant"
+                }
+                
+                try:
+                    # Stream the response
+                    for chunk in handle_chat_message(
+                        client=client,
+                        sql_client=sql_client,
+                        ddl_schema=st.session_state.ddl_schema,
+                        messages=st.session_state.chat_messages,
+                        temperature=0.7,
+                        max_tokens=4000
+                    ):
+                        if chunk["type"] == "function_call":
+                            status_placeholder.info(f"🔄 {chunk['content']}")
+                        
+                        elif chunk["type"] == "function_response":
+                            function_name = chunk["function_name"]
+                            
+                            if function_name == "sql_generation":
+                                # Display SQL query
+                                sql_placeholder.markdown("**SQL Query:**")
+                                sql_placeholder.code(chunk["sql_query"], language="sql")
+                                
+                                # Display results
+                                result_placeholder.markdown("**Query Results:**")
+                                if not chunk["result_df"].empty:
+                                    result_placeholder.dataframe(
+                                        chunk["result_df"], 
+                                        width='stretch', 
+                                        hide_index=True
+                                    )
+                                else:
+                                    result_placeholder.info("Query returned no results.")
+                                
+                                # Save to assistant message
+                                assistant_message["sql_query"] = chunk["sql_query"]
+                                assistant_message["result_df"] = chunk["result_df"]
+                            
+                            elif function_name == "plot_generation":
+                                # Display plot
+                                plot_placeholder.markdown("**📊 Visualization:**")
+                                plot_placeholder.image(chunk["plot_path"], width='stretch')
+                                
+                                # Save to assistant message
+                                assistant_message["plot_path"] = chunk["plot_path"]
+                            
+                            status_placeholder.success(f"✅ {chunk['content']}")
+                        
+                        elif chunk["type"] == "text":
+                            # This shouldn't happen with our setup, but handle it
+                            sql_placeholder.markdown(chunk["content"])
+                            assistant_message["text"] = chunk.get("content", "")
+                        
+                        elif chunk["type"] == "error":
+                            error_msg = chunk["content"]
+                            status_placeholder.error(f"❌ {error_msg}")
+                            assistant_message["error"] = error_msg
+                        
+                        elif chunk["type"] == "complete":
+                            status_placeholder.empty()
+                            break
+                    
+                    # Add assistant message to chat history (for display)
+                    st.session_state.chat_history.append(assistant_message)
+                    
+                    # Add assistant response to messages (for LLM context)
+                    if "sql_query" in assistant_message and "result_df" in assistant_message:
+                        result_count = len(assistant_message["result_df"])
+                        summary = f"I executed a SQL query and returned {result_count} result(s)."
+                        st.session_state.chat_messages.append({
+                            "role": "assistant",
+                            "content": summary
+                        })
+                        logger.info(f"Added SQL response to conversation: {summary}")
+                        
+                    elif "plot_path" in assistant_message:
+                        summary = "I created a visualization based on the data."
+                        st.session_state.chat_messages.append({
+                            "role": "assistant",
+                            "content": summary
+                        })
+                        logger.info(f"Added plot response to conversation: {summary}")
+                        
+                    elif "text" in assistant_message:
+                        st.session_state.chat_messages.append({
+                            "role": "assistant",
+                            "content": assistant_message["text"]
+                        })
+                        logger.info(f"Added text response to conversation")
+                        
+                    elif "error" in assistant_message:
+                        summary = f"An error occurred: {assistant_message['error']}"
+                        st.session_state.chat_messages.append({
+                            "role": "assistant",
+                            "content": summary
+                        })
+                        logger.info(f"Added error response to conversation")
+                    else:
+                        summary = "Request completed."
+                        st.session_state.chat_messages.append({
+                            "role": "assistant",
+                            "content": summary
+                        })
+                        logger.info(f"Added generic response to conversation")
+                    
+                    logger.info(f"Conversation now has {len(st.session_state.chat_messages)} total messages")
+                    
+                except Exception as e:
+                    error_msg = f"Error processing request: {str(e)}"
+                    st.error(error_msg)
+                    logger.info(f"Chat error: {error_msg}")
+                    
+                    st.session_state.chat_messages.append({
+                        "role": "assistant",
+                        "content": f"Error: {str(e)}"
+                    })
+                
+                finally:
+                    # Done processing
+                    st.session_state.is_processing = False
+                    st.rerun()
+        
         # Show welcome message if no chat history
-        if not st.session_state.chat_history:
+        if not st.session_state.chat_history and not st.session_state.is_processing:
             st.info("👋 Ask me questions about your data! I can generate SQL queries and create visualizations for you.", icon="💬")
     
     # Bottom section: Input area
@@ -332,14 +468,20 @@ elif st.session_state.page == "talk_to_data":
             "Ask a question",
             placeholder="Ask a question about your data...",
             label_visibility="collapsed",
-            key="chat_input"
+            key="chat_input",
+            disabled=st.session_state.is_processing  # Disable while processing
         )
     
     with col_send:
-        send_button = st.button("➤", type="primary", width='stretch')
+        send_button = st.button(
+            "➤", 
+            type="primary", 
+            width='stretch',
+            disabled=st.session_state.is_processing  # Disable while processing
+        )
     
     # Handle sending message
-    if send_button and user_question:
+    if send_button and user_question and not st.session_state.is_processing:
         if not st.session_state.ddl_schema:
             st.error("Please generate data first before chatting.")
         else:
@@ -349,7 +491,7 @@ elif st.session_state.page == "talk_to_data":
                 "content": user_question
             })
             
-            # Also add to messages for LLM
+            # Add to messages for LLM
             st.session_state.chat_messages.append({
                 "role": "user",
                 "content": user_question
@@ -360,149 +502,8 @@ elif st.session_state.page == "talk_to_data":
             logger.info(f"Total messages in conversation: {len(st.session_state.chat_messages)}")
             logger.info(f"User question: {user_question}")
             
-            # Create placeholder for streaming response
-            with chat_container:
-                with st.chat_message("assistant", avatar="🤖"):
-                    response_placeholder = st.empty()
-                    status_placeholder = st.empty()
-                    sql_placeholder = st.empty()
-                    result_placeholder = st.empty()
-                    plot_placeholder = st.empty()
+            # Set processing flag
+            st.session_state.is_processing = True
             
-            # Initialize assistant message
-            assistant_message = {
-                "role": "assistant"
-            }
-            
-            full_text = ""
-            
-            try:
-                # Stream the response
-                for chunk in handle_chat_message(
-                    client=client,
-                    sql_client=sql_client,
-                    ddl_schema=st.session_state.ddl_schema,
-                    messages=st.session_state.chat_messages,  # Pass the full conversation
-                    temperature=0.7,
-                    max_tokens=4000
-                ):
-                    if chunk["type"] == "function_call":
-                        status_placeholder.info(f"🔄 {chunk['content']}")
-                    
-                    elif chunk["type"] == "function_response":
-                        function_name = chunk["function_name"]
-                        
-                        if function_name == "sql_generation":
-                            # Display SQL query
-                            sql_placeholder.markdown("**SQL Query:**")
-                            sql_placeholder.code(chunk["sql_query"], language="sql")
-                            
-                            # Display results
-                            result_placeholder.markdown("**Query Results:**")
-                            if not chunk["result_df"].empty:
-                                result_placeholder.dataframe(
-                                    chunk["result_df"], 
-                                    width='stretch',
-                                    hide_index=True
-                                )
-                            else:
-                                result_placeholder.info("Query returned no results.")
-                            
-                            # Save to assistant message
-                            assistant_message["sql_query"] = chunk["sql_query"]
-                            assistant_message["result_df"] = chunk["result_df"]
-                        
-                        elif function_name == "plot_generation":
-                            # Display plot
-                            plot_placeholder.markdown("**📊 Visualization:**")
-                            plot_placeholder.image(chunk["plot_path"], width='stretch')
-                            
-                            # Save to assistant message
-                            assistant_message["plot_path"] = chunk["plot_path"]
-                        
-                        status_placeholder.success(f"✅ {chunk['content']}")
-                    
-                    elif chunk["type"] == "text":
-                        full_text += chunk["content"]
-                        response_placeholder.markdown(full_text)
-                        assistant_message["text"] = full_text
-                    
-                    elif chunk["type"] == "error":
-                        error_msg = chunk["content"]
-                        status_placeholder.error(f"❌ {error_msg}")
-                        assistant_message["error"] = error_msg
-                    
-                    elif chunk["type"] == "complete":
-                        status_placeholder.empty()
-                        break
-                
-                # Add assistant message to chat history (for display)
-                st.session_state.chat_history.append(assistant_message)
-                
-                # Add assistant response to messages (for LLM context)
-                # Create a concise summary of what was done
-                if "sql_query" in assistant_message and "result_df" in assistant_message:
-                    # SQL query was executed
-                    result_count = len(assistant_message["result_df"])
-                    summary = f"I executed a SQL query and returned {result_count} result(s)."
-                    
-                    st.session_state.chat_messages.append({
-                        "role": "assistant",
-                        "content": summary
-                    })
-                    logger.info(f"Added SQL response to conversation: {summary}")
-                    
-                elif "plot_path" in assistant_message:
-                    # Visualization was created
-                    summary = "I created a visualization based on the data."
-                    
-                    st.session_state.chat_messages.append({
-                        "role": "assistant",
-                        "content": summary
-                    })
-                    logger.info(f"Added plot response to conversation: {summary}")
-                    
-                elif "text" in assistant_message:
-                    # Text response was given
-                    st.session_state.chat_messages.append({
-                        "role": "assistant",
-                        "content": assistant_message["text"]
-                    })
-                    logger.info(f"Added text response to conversation")
-                    
-                elif "error" in assistant_message:
-                    # Error occurred
-                    summary = f"An error occurred: {assistant_message['error']}"
-                    
-                    st.session_state.chat_messages.append({
-                        "role": "assistant",
-                        "content": summary
-                    })
-                    logger.info(f"Added error response to conversation")
-                
-                else:
-                    # Fallback - something was done but we're not sure what
-                    summary = "Request completed."
-                    
-                    st.session_state.chat_messages.append({
-                        "role": "assistant",
-                        "content": summary
-                    })
-                    logger.info(f"Added generic response to conversation")
-                
-                # Debug: Log final state
-                logger.info(f"Conversation now has {len(st.session_state.chat_messages)} total messages")
-                
-            except Exception as e:
-                error_msg = f"Error processing request: {str(e)}"
-                st.error(error_msg)
-                logger.info(f"Chat error: {error_msg}")
-                
-                # Still add error to conversation
-                st.session_state.chat_messages.append({
-                    "role": "assistant",
-                    "content": f"Error: {str(e)}"
-                })
-            
-            # Rerun to show new messages
+            # Rerun to show user message and start processing
             st.rerun()
