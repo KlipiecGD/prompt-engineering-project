@@ -1,4 +1,4 @@
-from typing import Optional, Tuple
+from typing import Optional
 import pandas as pd
 from google import genai
 from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool  
@@ -14,7 +14,7 @@ def sql_generation(
     ddl_schema: str,
     user_query: str,
     max_retries: int = 5
-) -> Tuple[Optional[str], Optional[pd.DataFrame], Optional[str]]:
+) -> tuple[Optional[str], Optional[pd.DataFrame], Optional[str]]:
     """
     Generate and execute SQL query with automatic error correction.
     
@@ -25,11 +25,11 @@ def sql_generation(
     4. Repeats until success or max retries reached
     
     Args:
-        client: Gemini client instance
-        sql_client: SQL client for database operations
-        ddl_schema: DDL schema string (provided by code, not LLM)
-        user_query: User's natural language question
-        max_retries: Maximum number of retry attempts
+        client (genai.Client): Gemini client instance
+        sql_client (SQLClient): SQL client for database operations
+        ddl_schema (str): DDL schema string (provided by code, not LLM)
+        user_query (str): User's natural language question
+        max_retries (int): Maximum number of retry attempts, defaults to 5
     
     Returns:
         Tuple of (sql_query, result_df, error):

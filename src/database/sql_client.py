@@ -19,7 +19,7 @@ password = os.getenv("POSTGRES_PASSWORD")
 class SQLClient:
     """Client for executing SQL queries against PostgreSQL database."""
     
-    def __init__(self, host: str, port: int, database: str, user: str, password: str):
+    def __init__(self, host: str, port: int, database: str, user: str, password: str) -> None:
         """
         Initialize SQL client.
         
@@ -66,7 +66,7 @@ class SQLClient:
         Convert all PostgreSQL types in DataFrame to JSON-serializable types.
         
         Args:
-            df: DataFrame with potential PostgreSQL types
+            df (pd.DataFrame): DataFrame with potential PostgreSQL types
         
         Returns:
             DataFrame with converted values

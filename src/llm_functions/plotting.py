@@ -3,6 +3,7 @@ import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 import matplotlib.pyplot as plt
 import seaborn as sns
+import pandas as pd
 from datetime import datetime
 from typing import Optional, Tuple
 from google import genai
@@ -148,7 +149,7 @@ def _generate_plot_code(
     client: genai.Client,
     ddl_schema: str,
     user_query: str,
-    df
+    df: pd.DataFrame
 ) -> Optional[str]:
     """
     Generate Python plotting code using Seaborn/Matplotlib.
@@ -219,7 +220,7 @@ def _execute_plot_code(plot_code: str, df) -> Optional[str]:
             'df': df,
             'plt': plt,
             'sns': sns,
-            'pd': __import__('pandas')
+            'pd': pd
         }
         
         # Execute the plotting code

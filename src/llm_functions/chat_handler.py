@@ -29,12 +29,12 @@ def handle_chat_message(
     Handle a chat message with streaming response and function calling.
     
     Args:
-        client: Gemini client instance
-        sql_client: SQL client for database operations
-        ddl_schema: DDL schema string
-        messages: Conversation history (list of dicts with 'role' and 'content')
-        temperature: Generation temperature
-        max_tokens: Maximum output tokens
+        client (genai.Client): Gemini client instance
+        sql_client (SQLClient): SQL client for database operations
+        ddl_schema (str): DDL schema string
+        messages (list[dict[str, Any]]): Conversation history (list of dicts with 'role' and 'content')
+        temperature (float): Generation temperature
+        max_tokens (int): Maximum output tokens
     
     Yields:
         Dictionary with response chunks:
@@ -48,6 +48,7 @@ def handle_chat_message(
 
     max_iterations = 10
     iteration = 0
+    tool_was_called_successfully = False  # Track if a tool was called successfully
 
     # Convert messages to Gemini format
     gemini_messages = []
@@ -59,7 +60,9 @@ def handle_chat_message(
 {ddl_schema}
 ```
 
-The user will ask questions about this data. Use the sql_generation and plot_generation tools to help answer their questions."""
+Use the sql_generation tool to query data or plot_generation tool to create visualizations. 
+
+IMPORTANT: After calling a tool, DO NOT provide additional text responses. The query results or plot will speak for themselves."""
     
     # Build conversation history
     for msg in messages:
@@ -112,6 +115,8 @@ The user will ask questions about this data. Use the sql_generation and plot_gen
                         
                         if result_df is not None and final_error is None:
                             # Success - DataFrame already has JSON-serializable types from sql_client
+                            tool_was_called_successfully = True
+                            
                             yield {
                                 "type": "function_response",
                                 "function_name": function_name,
@@ -157,6 +162,8 @@ The user will ask questions about this data. Use the sql_generation and plot_gen
                         
                         if plot_path and error is None:
                             # Success
+                            tool_was_called_successfully = True
+                            
                             yield {
                                 "type": "function_response",
                                 "function_name": function_name,
@@ -220,6 +227,13 @@ The user will ask questions about this data. Use the sql_generation and plot_gen
                 if error_occurred:
                     # Let loop continue so LLM can generate a text response
                     continue
+                
+                # If tool was successful, stop here - no text response needed
+                if tool_was_called_successfully:
+                    yield {
+                        "type": "complete"
+                    }
+                    break
                 
             else:
                 # No function call - LLM is providing text response

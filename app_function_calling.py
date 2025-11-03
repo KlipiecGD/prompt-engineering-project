@@ -309,7 +309,7 @@ elif st.session_state.page == "talk_to_data":
                     if "plot_path" in message:
                         st.markdown("**📊 Visualization:**")
                         try:
-                            st.image(message["plot_path"], use_column_width=True)
+                            st.image(message["plot_path"], width='stretch')
                         except Exception as e:
                             st.error(f"Error displaying plot: {e}")
                     
@@ -336,7 +336,7 @@ elif st.session_state.page == "talk_to_data":
         )
     
     with col_send:
-        send_button = st.button("➤", type="primary", use_container_width=True)
+        send_button = st.button("➤", type="primary", width='stretch')
     
     # Handle sending message
     if send_button and user_question:
@@ -411,7 +411,7 @@ elif st.session_state.page == "talk_to_data":
                         elif function_name == "plot_generation":
                             # Display plot
                             plot_placeholder.markdown("**📊 Visualization:**")
-                            plot_placeholder.image(chunk["plot_path"], use_column_width=True)
+                            plot_placeholder.image(chunk["plot_path"], width='stretch')
                             
                             # Save to assistant message
                             assistant_message["plot_path"] = chunk["plot_path"]
