@@ -1,7 +1,7 @@
 from typing import Any, Optional
 from google.genai.types import Tool, FunctionDeclaration
 from google import genai
-from google.genai.types import GenerateContentConfig
+from google.genai.types import GenerateContentConfig, FinishReason
 import json
 import traceback
 
@@ -21,14 +21,13 @@ def validate_synthetic_data(data: dict[str, list[dict[str, Any]]], validator: Po
         data (dict): Dictionary with table names as keys and list of records as values.
         validator (PostgreSQLValidator): Database validator instance.
     Returns:
-        dict with validation result, error message, error details, and suggestion.
+        dict with validation result, error message, and error details.
     """
     if not validator:
         return {
             "valid": False,
             "error_message": "Database validator not available",
-            "error_details": {},
-            "suggestion": "Internal error - validator not initialized"
+            "error_details": {"error_type": "ValidatorError", "error": "Validator not initialized"}
         }
     
     # Perform validation
@@ -38,82 +37,15 @@ def validate_synthetic_data(data: dict[str, list[dict[str, Any]]], validator: Po
         return {
             "valid": True,
             "error_message": None,
-            "error_details": None,
-            "suggestion": "Data is valid and has been successfully inserted!"
+            "error_details": None
         }
     else:
-        # Enhanced error formatting for LLM
-        suggestion = "Please fix the validation errors and regenerate the data.\n\n"
-        
-        if error_details:
-            error_type = error_details.get('error_type', 'Unknown')
-            table = error_details.get('table', 'Unknown')
-            row_index = error_details.get('row_index', 0)
-            row_data = error_details.get('row_data', {})
-            error = error_details.get('error', '')
-            
-            # Extract specific column information from PostgreSQL error
-            if error_type == 'ForeignKeyViolation':
-                # Try to extract constraint details
-                error_str = error_details.get('error', '')
-                detail = error_details.get('detail', '')
-                insertion_order = error_details.get('insertion_order', [])
-                
-                suggestion += f"FOREIGN KEY ERROR in table '{table}', row {row_index}:\n"
-                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
-                suggestion += f"PostgreSQL error: {error_str}\n"
-                if detail:
-                    suggestion += f"Detail: {detail}\n"
-                if insertion_order:
-                    suggestion += f"\nTables were inserted in this order: {insertion_order}\n"
-                suggestion += "\n"
-                suggestion += "❌ The foreign key value in this row doesn't exist in the parent table!\n\n"
-                suggestion += "Action required:\n"
-                suggestion += "1. Check which foreign key column is causing the error (see Detail above)\n"
-                suggestion += "2. Verify that the foreign key value matches a PRIMARY KEY in the parent table\n"
-                suggestion += "3. Make sure you generated the parent table data first\n"
-                suggestion += "4. Check that the value you're referencing actually exists\n"
-                suggestion += "\nExample: If employee_id=5 fails, make sure there's an employee with employee_id=5\n"
-                
-            elif error_type == 'NotNullViolation':
-                suggestion += f"NOT NULL ERROR in table '{table}', row {row_index}:\n"
-                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
-                suggestion += f"PostgreSQL error: {error}\n\n"
-                suggestion += "Action required:\n"
-                suggestion += "1. Identify which column is missing a value\n"
-                suggestion += "2. Provide a valid non-NULL value for that column\n"
-                
-            elif error_type == 'UniqueViolation':
-                suggestion += f"UNIQUE CONSTRAINT ERROR in table '{table}', row {row_index}:\n"
-                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
-                suggestion += f"PostgreSQL error: {error}\n\n"
-                suggestion += "Action required:\n"
-                suggestion += "1. Ensure all values for UNIQUE/PRIMARY KEY columns are distinct\n"
-                suggestion += "2. Check for duplicate values in the current dataset\n"
-                
-            elif error_type == 'CheckViolation':
-                suggestion += f"CHECK CONSTRAINT ERROR in table '{table}', row {row_index}:\n"
-                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
-                suggestion += f"PostgreSQL error: {error}\n\n"
-                suggestion += "Action required:\n"
-                suggestion += "1. Review the CHECK constraint definition in the DDL\n"
-                suggestion += "2. Ensure values satisfy the constraint condition\n"
-                
-            elif error_type == 'DataError':
-                suggestion += f"DATA TYPE ERROR in table '{table}', row {row_index}:\n"
-                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
-                suggestion += f"PostgreSQL error: {error}\n\n"
-                suggestion += "Action required:\n"
-                suggestion += "1. Check data types in the DDL schema\n"
-                suggestion += "2. Ensure dates are in YYYY-MM-DD format\n"
-                suggestion += "3. Ensure numbers match precision/scale requirements\n"
-        
         return {
             "valid": False,
             "error_message": error_message,
-            "error_details": error_details,
-            "suggestion": suggestion
+            "error_details": error_details
         }
+
 
 def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]], validator: PostgreSQLValidator, current_data: dict[str, Any]) -> dict[str, Any]:
     """
@@ -123,9 +55,8 @@ def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]], val
         return {
             "valid": False,
             "error_message": "Database validator not available",
-            "error_details": {},
-            "current_database_state": {},
-            "suggestion": "Internal error - validator not initialized"
+            "error_details": {"error_type": "ValidatorError", "error": "Validator not initialized"},
+            "current_database_state": {}
         }
     
     # Perform validation
@@ -138,56 +69,22 @@ def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]], val
             "valid": True,
             "error_message": None,
             "error_details": None,
-            "current_database_state": current_data,
-            "suggestion": "Modifications are valid and have been successfully applied!"
+            "current_database_state": current_data
         }
     else:
-        # Enhanced error formatting
-        suggestion = "Please fix the validation errors in your modifications.\n\n"
-        
-        if error_details:
-            error_type = error_details.get('error_type', 'Unknown')
-            table = error_details.get('table', 'Unknown')
-            row_index = error_details.get('row_index', 0)
-            row_data = error_details.get('row_data', {})
-            error = error_details.get('error', '')
-            
-            if error_type == 'ForeignKeyViolation':
-                suggestion += f"FOREIGN KEY ERROR in modified table '{table}', row {row_index}:\n"
-                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
-                suggestion += f"PostgreSQL error: {error}\n\n"
-                suggestion += "Action required:\n"
-                suggestion += "1. Check if the foreign key references an unmodified table\n"
-                suggestion += "2. Ensure referenced values exist in parent tables\n"
-                suggestion += "3. If parent data was modified, include it in modified_tables\n"
-                suggestion += f"\nCurrent database state:\n{json.dumps(current_data, indent=2)}\n"
-                
-            elif error_type == 'NotNullViolation':
-                suggestion += f"NOT NULL ERROR in modified table '{table}', row {row_index}:\n"
-                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
-                suggestion += f"PostgreSQL error: {error}\n\n"
-                
-            elif error_type == 'UniqueViolation':
-                suggestion += f"UNIQUE CONSTRAINT ERROR in modified table '{table}', row {row_index}:\n"
-                suggestion += f"Row data: {json.dumps(row_data, indent=2)}\n"
-                suggestion += f"PostgreSQL error: {error}\n\n"
-        
         return {
             "valid": False,
             "error_message": error_message,
             "error_details": error_details,
-            "current_database_state": current_data,
-            "suggestion": suggestion
+            "current_database_state": current_data
         }
 
 
-# ============================================================================
-# FUNCTION DECLARATIONS AND TOOLS FOR FUNCTION CALLING
-# ============================================================================
+# Function Declarations for LLM Function Calling
 
 validation_function_declaration = FunctionDeclaration(
     name="validate_synthetic_data",
-    description="Validates generated synthetic data by attempting to insert it into PostgreSQL database. Checks all constraints (NOT NULL, UNIQUE, CHECK, FOREIGN KEY) and verifies referential integrity.",
+    description="Validates generated synthetic data by attempting to insert it into PostgreSQL database. Checks all constraints and verifies referential integrity.",
     parameters={
         "type": "object",
         "properties": {
@@ -232,9 +129,97 @@ validation_tool = Tool(function_declarations=[validation_function_declaration])
 modification_validation_tool = Tool(function_declarations=[modification_validation_function_declaration])
 
 
-# ============================================================================
-# GENERATION WITH FUNCTION CALLING
-# ============================================================================
+# Helper function to create error feedback
+def create_validation_error_feedback(function_response: dict, generated_data: dict) -> str:
+    """Create detailed error feedback for validation failures."""
+    error_details = function_response.get("error_details", {})
+    error_message = function_response.get("error_message", "Unknown error")
+    
+    feedback = f"""
+The previous data generation failed validation with the following error:
+
+Error: {error_message}
+
+Details:
+- Table: {error_details.get('table', 'Unknown')}
+- Row Index: {error_details.get('row_index', 'Unknown')}
+- Error Type: {error_details.get('error_type', 'Unknown')}
+- PostgreSQL Error: {error_details.get('error', 'Unknown')}
+"""
+    
+    # Add detail if available (contains FK constraint info)
+    if error_details.get('detail'):
+        feedback += f"- Detail: {error_details.get('detail')}\n"
+    
+    # Add insertion order if available
+    if error_details.get('insertion_order'):
+        feedback += f"- Insertion Order: {error_details.get('insertion_order')}\n"
+    
+    feedback += f"""
+Problematic Row Data:
+{json.dumps(error_details.get('row_data', {}), indent=2)}
+
+CRITICAL INSTRUCTIONS FOR FIXING THIS ERROR:
+1. Foreign key values MUST exist in the parent table's primary key column
+2. Ensure parent table data is generated BEFORE child table data
+3. Verify that the foreign key value you're using actually exists in the referenced table
+4. Check the insertion order above - tables are inserted in dependency order
+
+Please regenerate ALL the data with these fixes. Pay special attention to:
+- Data type correctness
+- Constraint violations (UNIQUE, NOT NULL, CHECK, FOREIGN KEY)
+- Referential integrity (ensure foreign keys reference existing primary keys)
+- Value ranges and formats
+
+Previous generated data that caused the error:
+{json.dumps(generated_data, indent=2)}
+"""
+    return feedback
+
+
+def create_modification_error_feedback(function_response: dict, modified_tables: dict, current_data: dict) -> str:
+    """Create detailed error feedback for modification validation failures."""
+    error_details = function_response.get("error_details", {})
+    error_message = function_response.get("error_message", "Unknown error")
+    
+    feedback = f"""
+Your previous modification failed validation with the following error:
+
+Error: {error_message}
+
+Error Details:
+- Table: {error_details.get('table', 'Unknown')}
+- Row Index: {error_details.get('row_index', 'Unknown')}
+- Error Type: {error_details.get('error_type', 'Unknown')}
+- PostgreSQL Error: {error_details.get('error', 'Unknown')}
+"""
+    
+    # Add detail if available
+    if error_details.get('detail'):
+        feedback += f"- Detail: {error_details.get('detail')}\n"
+    
+    feedback += f"""
+Problematic Row:
+{json.dumps(error_details.get('row_data', {}), indent=2)}
+
+CRITICAL: You must fix this error while maintaining referential integrity with other tables.
+Remember to regenerate COMPLETE table data (all rows), not just the modified rows.
+
+Key points:
+1. If you're modifying a table with foreign keys, ensure referenced values exist
+2. If you're modifying a parent table, you may need to also modify child tables
+3. Check that all foreign key relationships remain valid after the modification
+
+Current database state (before your modification):
+{json.dumps(current_data, indent=2)}
+
+Your modified tables that caused the error:
+{json.dumps(modified_tables, indent=2)}
+"""
+    return feedback
+
+
+# Data generation and modification with function calling
 
 @trace_llm("synthetic_data_generation_with_function_calling")
 def generate_synthetic_data_with_function_calling(
@@ -249,20 +234,6 @@ def generate_synthetic_data_with_function_calling(
     """
     Generate synthetic data using function calling approach.
     The LLM can call validation function and iteratively fix errors.
-    Args:
-        client (genai.Client): Gemini client instance
-        validator (PostgreSQLValidator): Database validator instance
-        ddl_schema (str): DDL schema string
-        user_instructions (str): Additional instructions from user
-        num_rows (int): Number of rows to generate per table
-        temperature (float): Generation temperature
-        max_tokens (int): Maximum output tokens
-    Returns:
-        tuple containing:
-        - generated data (dict) or None if failed
-        - success flag (bool)
-        - error message (str) if failed
-        - error details (dict) if failed
     """
     
     # Ensure connection and schema
@@ -278,7 +249,7 @@ def generate_synthetic_data_with_function_calling(
     prompt += """
 
 IMPORTANT: After generating the data, YOU MUST CALL the validate_synthetic_data function to check if it's valid.
-If validation fails, analyze the error details and suggestion, then regenerate the data with corrections again using the function calling approach.
+If validation fails, analyze the error details, then regenerate the data with corrections.
 Continue this process until the data passes validation. Pay attention to referential integrity and constraints.
 """
     
@@ -294,23 +265,25 @@ Continue this process until the data passes validation. Pay attention to referen
         logger.info(f"\n--- Iteration {iterations}/{max_iterations} ---")
         
         try:
-            # Generate with function calling enabled -
             response = client.models.generate_content(
                 model=config.model['name'],
                 contents=messages,
                 config=GenerateContentConfig(
                     temperature=temperature,
                     max_output_tokens=max_tokens,
-                    tools=[validation_tool],  # Pass the Tool object
+                    tools=[validation_tool],
                     system_instruction=SYSTEM_PROMPT,
                     safety_settings=SAFETY_SETTINGS
                 )
             )
             
+            if response.candidates[0].finish_reason == FinishReason.SAFETY:
+                logger.warning("Response blocked by safety settings")
+                return None, False, "Response blocked by safety settings", None
+            
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
                 logger.info(f"⚠️ Empty or malformed response from LLM")
-                logger.info(f"Response: {response}")
                 return None, False, "Empty response from LLM", None
             
             # Check if LLM wants to call a function
@@ -321,7 +294,6 @@ Continue this process until the data passes validation. Pay attention to referen
                 logger.info(f"📞 LLM calling: {function_call.name}")
 
                 if function_call.name == "validate_synthetic_data":
-                    # Extract data and call the actual Python function
                     data_to_validate = dict(function_call.args["data"])
                     logger.info(f"📊 Validating tables: {list(data_to_validate.keys())}")
                     
@@ -330,9 +302,14 @@ Continue this process until the data passes validation. Pay attention to referen
                     
                     if function_response["valid"]:
                         logger.info("✅ Validation successful!")
+                        validator.disconnect()
                         return data_to_validate, True, None, None
                     else:
                         logger.info(f"❌ Validation failed: {function_response['error_message']}")
+                        logger.info(data_to_validate)
+
+                        # Create error feedback
+                        error_feedback = create_validation_error_feedback(function_response, data_to_validate)
 
                         # Add function call and response to conversation
                         messages.append({
@@ -347,12 +324,19 @@ Continue this process until the data passes validation. Pay attention to referen
                             }}]
                         })
                         
-                        # Recreate schema for next attempt
+                        # Add error feedback as additional user message
+                        messages.append({
+                            "role": "user",
+                            "parts": [{"text": error_feedback}]
+                        })
+                        
+                        # Recrete schema to reset state
                         validator.create_schema_from_ddl(ddl_schema)
+                        
                         continue
             
             else:
-                # LLM provided text response
+                # LLM provided text response without function call
                 if hasattr(part, 'text') and part.text:
                     response_text = part.text
                     logger.info(f"💬 LLM response (no function call): {response_text[:200]}...")
@@ -362,26 +346,31 @@ Continue this process until the data passes validation. Pay attention to referen
                         function_response = validate_synthetic_data(final_data, validator)
                         
                         if function_response["valid"]:
+                            validator.disconnect()
                             return final_data, True, None, None
                         else:
+                            validator.disconnect()
                             return final_data, False, function_response["error_message"], function_response["error_details"]
                             
                     except json.JSONDecodeError:
+                        validator.disconnect()
                         return None, False, "LLM did not call validation function or return valid JSON", None
                 else:
                     logger.info(f"⚠️ Unexpected response part structure: {part}")
+                    validator.disconnect()
                     return None, False, "Unexpected response structure from LLM", None
         
         except Exception as e:
             logger.info(f"❌ Error in iteration {iterations}: {e}")
-            import traceback
             traceback.print_exc()
+            validator.disconnect()
             return None, False, f"Function calling error: {str(e)}", {
                 'error_type': 'FunctionCallingError',
                 'error': str(e)
             }
     
     logger.info(f"⚠️ Max iterations ({max_iterations}) reached")
+    validator.disconnect()
     return None, False, f"Max iterations reached without valid data", None
 
 
@@ -397,19 +386,6 @@ def modify_data_with_function_calling(
     """
     Modify data using function calling approach.
     The LLM can call validation function and iteratively fix errors.
-    Args:
-        client (genai.Client): Gemini client instance
-        validator (PostgreSQLValidator): Database validator instance
-        ddl_schema (str): DDL schema string
-        user_feedback (str): User's modification instructions
-        temperature (float): Generation temperature
-        max_tokens (int): Maximum output tokens
-    Returns:
-        tuple containing:
-        - modified data (dict) or None if failed
-        - success flag (bool)
-        - error message (str) if failed
-        - error details (dict) if failed    
     """
     
     # Fetch current data from database
@@ -428,7 +404,7 @@ def modify_data_with_function_calling(
 
 IMPORTANT: After modifying the data, you MUST CALL the validate_modified_data function to check if it's valid.
 Pass ONLY the tables you modified (with ALL their rows) to the function.
-If validation fails, analyze the error details and suggestion, then regenerate with corrections, again using function calling.
+If validation fails, analyze the error details, then regenerate with corrections.
 Continue until the data passes validation.
 """
     
@@ -444,23 +420,25 @@ Continue until the data passes validation.
         logger.info(f"\n--- Modification Iteration {iterations}/{max_iterations} ---")
         
         try:
-            # Generate with function calling enabled 
             response = client.models.generate_content(
                 model=config.model['name'],
                 contents=messages,
                 config=GenerateContentConfig(
                     temperature=temperature,
                     max_output_tokens=max_tokens,
-                    tools=[modification_validation_tool],  # Pass the Tool object
+                    tools=[modification_validation_tool],
                     system_instruction=SYSTEM_PROMPT,
                     safety_settings=SAFETY_SETTINGS
                 )
             )
             
+            if response.candidates[0].finish_reason == FinishReason.SAFETY:
+                logger.warning("Response blocked by safety settings")
+                return None, False, "Response blocked by safety settings", None
+            
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
                 logger.info(f"⚠️ Empty or malformed response from LLM")
-                logger.info(f"Response: {response}")
                 return None, False, "Empty response from LLM", None
             
             # Check if LLM wants to call a function
@@ -471,7 +449,6 @@ Continue until the data passes validation.
                 logger.info(f"📞 LLM calling: {function_call.name}")
 
                 if function_call.name == "validate_modified_data":
-                    # Extract modified tables and call the actual Python function
                     modified_tables = dict(function_call.args["modified_tables"])
                     logger.info(f"📊 Validating modifications to: {list(modified_tables.keys())}")
 
@@ -486,6 +463,9 @@ Continue until the data passes validation.
                     else:
                         logger.info(f"❌ Validation failed: {function_response['error_message']}")
                         
+                        # Create error feedback
+                        error_feedback = create_modification_error_feedback(function_response, modified_tables, current_data)
+                        
                         # Add function call and response to conversation
                         messages.append({
                             "role": "model",
@@ -498,10 +478,17 @@ Continue until the data passes validation.
                                 "response": function_response
                             }}]
                         })
+                        
+                        # Add error feedback as additional user message
+                        messages.append({
+                            "role": "user",
+                            "parts": [{"text": error_feedback}]
+                        })
+                        
                         continue
             
             else:
-                # LLM provided text response
+                # LLM provided text response without function call
                 response_text = response.candidates[0].content.parts[0].text
                 logger.info(f"💬 LLM response (no function call): {response_text[:200]}...")
                 
