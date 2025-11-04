@@ -12,15 +12,16 @@ from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
 from src.tracing.langfuse_client import trace_llm
 
-# ============================================================================
-# VALIDATION FUNCTIONS
-# ============================================================================
+# Function implementations for validation
 
 def validate_synthetic_data(data: dict[str, list[dict[str, Any]]], validator: PostgreSQLValidator) -> dict[str, Any]:
     """
     Validates generated synthetic data by attempting to insert it into PostgreSQL database.
-    
-    Returns detailed validation results with specific error information.
+    Args:
+        data (dict): Dictionary with table names as keys and list of records as values.
+        validator (PostgreSQLValidator): Database validator instance.
+    Returns:
+        dict with validation result, error message, error details, and suggestion.
     """
     if not validator:
         return {

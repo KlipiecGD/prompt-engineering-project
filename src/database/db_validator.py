@@ -17,7 +17,7 @@ password = os.getenv("POSTGRES_PASSWORD")
 
 class PostgreSQLValidator:
     """Validates generated data by attempting to insert it into PostgreSQL."""
-    def __init__(self, host: str, port: int, database: str, user: str, password: str):
+    def __init__(self, host: str, port: int, database: str, user: str, password: str) -> None:
         """
         Initialize PostgreSQL connection.
         
@@ -51,8 +51,8 @@ class PostgreSQLValidator:
         except Exception as e:
             logger.error(f"Connection error: {e}")
             return False
-    
-    def disconnect(self):
+
+    def disconnect(self) -> None:
         """Close PostgreSQL connection."""
         if self.cursor:
             self.cursor.close()
@@ -239,7 +239,7 @@ class PostgreSQLValidator:
             if not self.conn or self.conn.closed:
                 logger.info("Connection closed, reconnecting...")
                 if not self.connect():
-                    logger.info("Failed to reconnect to database")
+                    logger.error("Failed to reconnect to database")
                     return None
             
             # Get all table names
@@ -281,7 +281,7 @@ class PostgreSQLValidator:
             return all_data
             
         except Exception as e:
-            logger.info(f"Error fetching data from database: {e}")
+            logger.error(f"Error fetching data from database: {e}")
             return None
         
     def _convert_to_json_serializable(self, value: any) -> any:

@@ -3,7 +3,7 @@ import pandas as pd
 
 from src.config.config import config
 from src.client.client_setup import get_client
-from src.client.no_validation import generate_synthetic_data, modify_data_based_on_feedback
+from src.llm_functions.no_validation import generate_synthetic_data, modify_data
 
 # Initialize client (cached to avoid recreating)
 @st.cache_resource
@@ -136,7 +136,7 @@ if st.session_state.page == "data_generation":
                     if st.button("✏️ Submit", type="primary", width='stretch'):
                         if modification_feedback:
                             with st.spinner("Analyzing feedback and modifying data..."):
-                                modified_tables = modify_data_based_on_feedback(
+                                modified_tables = modify_data(
                                     client,
                                     st.session_state.generated_data,
                                     st.session_state.ddl_schema,

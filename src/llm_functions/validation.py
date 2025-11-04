@@ -1,14 +1,17 @@
 import json
 from google import genai
-from google.genai.types import GenerateContentConfig
+from google.genai.types import GenerateContentConfig, FinishReason
 from typing import Optional
 
 from src.config.config import config
+from src.config.safety_settings import SAFETY_SETTINGS
+from src.tracing.langfuse_client import trace_llm
 from src.prompts.generation_prompts import SYSTEM_PROMPT, create_generation_prompt, create_modification_prompt
 from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
 
 
+@trace_llm(name="generate_synthetic_data_with_validation")
 def generate_synthetic_data_with_validation(
     client: genai.Client,
     validator: PostgreSQLValidator,
@@ -80,9 +83,14 @@ def generate_synthetic_data_with_validation(
                     top_p=config.generation['top_p'],
                     top_k=config.generation['top_k'],
                     response_mime_type="application/json",
-                    system_instruction=SYSTEM_PROMPT
+                    system_instruction=SYSTEM_PROMPT,
+                    safety_settings=SAFETY_SETTINGS
                 )
             )
+
+            if response.candidates[0].finish_reason == FinishReason.SAFETY:
+                logger.warning("Response blocked by safety settings")
+                return None, False, "Response blocked by safety settings", None
             
             generated_data = json.loads(response.text)
             
@@ -99,8 +107,8 @@ def generate_synthetic_data_with_validation(
             last_error_message = error_message
             last_error_details = error_details
 
-            logger.info(f"Validation failed: {error_message}")
-            logger.info(f"Error details: {error_details}")
+            logger.error(f"Validation failed: {error_message}")
+            logger.error(f"Error details: {error_details}")
 
             # If this was the last retry, return with failure
             if attempt == max_retries - 1:
@@ -135,13 +143,13 @@ Generated data that caused the error:
             # Update prompt with error feedback for next iteration
             current_prompt = initial_prompt + "\n\n" + error_feedback
             
-            # Recreate schema for next attempt (clean slate)
+            # Recreate schema for next attempt
             validator.create_schema_from_ddl(ddl_schema)
             
         except json.JSONDecodeError as e:
             last_error_message = f"JSON parsing error: {str(e)}"
             last_error_details = {'error_type': 'JSONDecodeError', 'error': str(e)}
-            logger.info(last_error_message)
+            logger.error(last_error_message)
             
             # If this was the last retry, return with failure
             if attempt == max_retries - 1:
@@ -155,7 +163,7 @@ Generated data that caused the error:
         except Exception as e:
             last_error_message = f"Generation error: {str(e)}"
             last_error_details = {'error_type': 'GenerationError', 'error': str(e)}
-            logger.info(last_error_message)
+            logger.error(last_error_message)
             
             # If this was the last retry, return with failure
             if attempt == max_retries - 1:
@@ -170,6 +178,7 @@ Generated data that caused the error:
     return generated_data, False, last_error_message, last_error_details
 
 
+@trace_llm(name="modify_data_with_validation")
 def modify_data_with_validation(
     client: genai.Client,
     validator: PostgreSQLValidator,
@@ -227,10 +236,15 @@ def modify_data_with_validation(
                     top_p=config.generation['top_p'],
                     top_k=config.generation['top_k'],
                     response_mime_type="application/json",
-                    system_instruction=SYSTEM_PROMPT
+                    system_instruction=SYSTEM_PROMPT,
+                    safety_settings=SAFETY_SETTINGS
                 )
             )
-            
+
+            if response.candidates[0].finish_reason == FinishReason.SAFETY:
+                logger.warning("Response blocked by safety settings")
+                return None, False, "Response blocked by safety settings", None
+
             modified_tables = json.loads(response.text)
             logger.info(f"LLM modified tables: {list(modified_tables.keys())}")
             
@@ -285,7 +299,7 @@ Your modified tables that caused the error:
         except json.JSONDecodeError as e:
             last_error_message = f"JSON parsing error: {str(e)}"
             last_error_details = {'error_type': 'JSONDecodeError', 'error': str(e)}
-            logger.info(last_error_message)
+            logger.error(last_error_message)
             
             if attempt == max_retries - 1:
                 return None, False, last_error_message, last_error_details
@@ -296,7 +310,7 @@ Your modified tables that caused the error:
         except Exception as e:
             last_error_message = f"Modification error: {str(e)}"
             last_error_details = {'error_type': 'ModificationError', 'error': str(e)}
-            logger.info(last_error_message)
+            logger.error(last_error_message)
             
             if attempt == max_retries - 1:
                 return None, False, last_error_message, last_error_details

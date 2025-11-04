@@ -69,7 +69,7 @@ class SQLClient:
             df (pd.DataFrame): DataFrame with potential PostgreSQL types
         
         Returns:
-            DataFrame with converted values
+            pd.DataFrame: DataFrame with converted values
         """
         if df is None or df.empty:
             return df
@@ -86,7 +86,7 @@ class SQLClient:
         Establish connection to PostgreSQL.
         
         Returns:
-            True if connection is successful, False otherwise
+            bool: True if connection is successful, False otherwise
         """
         try:
             if self.conn and not self.conn.closed:
@@ -96,10 +96,10 @@ class SQLClient:
             self.cursor = self.conn.cursor()
             return True
         except Exception as e:
-            logger.info(f"Connection error: {e}")
+            logger.error(f"Connection error: {e}")
             return False
-    
-    def disconnect(self):
+
+    def disconnect(self) -> None:
         """Close PostgreSQL connection."""
         if self.cursor:
             self.cursor.close()
@@ -150,25 +150,25 @@ class SQLClient:
         
         except psycopg2.errors.SyntaxError as e:
             error_msg = f"SQL Syntax Error: {str(e)}"
-            logger.info(error_msg)
+            logger.error(error_msg)
             self.conn.rollback()
             return None, error_msg
         
         except psycopg2.errors.UndefinedTable as e:
             error_msg = f"Table not found: {str(e)}"
-            logger.info(error_msg)
+            logger.error(error_msg)
             self.conn.rollback()
             return None, error_msg
         
         except psycopg2.errors.UndefinedColumn as e:
             error_msg = f"Column not found: {str(e)}"
-            logger.info(error_msg)
+            logger.error(error_msg)
             self.conn.rollback()
             return None, error_msg
         
         except Exception as e:
             error_msg = f"Query execution error: {str(e)}"
-            logger.info(error_msg)
+            logger.error(error_msg)
             self.conn.rollback()
             return None, error_msg
     
@@ -201,7 +201,7 @@ class SQLClient:
             return tables_info
         
         except Exception as e:
-            logger.info(f"Error getting table info: {e}")
+            logger.error(f"Error getting table info: {e}")
             return {}
 
 
@@ -214,7 +214,7 @@ def get_sql_client() -> SQLClient:
     """
     client = SQLClient(
         host=host,
-        port=int(port),
+        port=port,
         database=database,
         user=user,
         password=password

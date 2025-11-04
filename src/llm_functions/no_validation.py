@@ -1,13 +1,16 @@
 import json
 from google import genai
-from google.genai.types import GenerateContentConfig
+from google.genai.types import GenerateContentConfig, FinishReason
 from typing import Optional
 
 from src.config.config import config
+from src.config.safety_settings import SAFETY_SETTINGS
+from src.tracing.langfuse_client import trace_llm
 from src.prompts.generation_prompts import SYSTEM_PROMPT, create_generation_prompt, create_modification_prompt
 from src.logging.logger import logger
 
 
+@trace_llm(name="generate_synthetic_data")
 def generate_synthetic_data(
     client: genai.Client,
     ddl_schema: str,
@@ -43,22 +46,27 @@ def generate_synthetic_data(
                 top_p=config.generation['top_p'],
                 top_k=config.generation['top_k'],
                 response_mime_type="application/json",
-                system_instruction=SYSTEM_PROMPT
+                system_instruction=SYSTEM_PROMPT,
+                safety_settings=SAFETY_SETTINGS
             )
         )
+        # Check if response was blocked by safety settings
+        if response.candidates[0].finish_reason == FinishReason.SAFETY:
+            logger.warning("Response blocked by safety settings")
+            return None
         
         generated_data = json.loads(response.text)
         return generated_data
     
     except json.JSONDecodeError as e:
-        logger.info(f"Error parsing JSON response: {e}")
+        logger.error(f"Error parsing JSON response: {e}")
         return None
     except Exception as e:
-        logger.info(f"Error generating data: {e}")
+        logger.error(f"Error generating data: {e}")
         return None
 
-
-def modify_data_based_on_feedback(
+@trace_llm(name="modify_data")
+def modify_data(
     client: genai.Client,
     all_tables_data: dict[str, list[dict]],
     ddl_schema: str,
@@ -99,16 +107,20 @@ def modify_data_based_on_feedback(
                 top_p=config.generation['top_p'],
                 top_k=config.generation['top_k'],
                 response_mime_type="application/json",
-                system_instruction=SYSTEM_PROMPT
+                system_instruction=SYSTEM_PROMPT,
+                safety_settings=SAFETY_SETTINGS
             )
         )
+        if response.candidates[0].finish_reason == FinishReason.SAFETY:
+            logger.warning("Response blocked by safety settings")
+            return None
         
         modified_tables = json.loads(response.text)
         return modified_tables
     
     except json.JSONDecodeError as e:
-        logger.info(f"Error parsing JSON response: {e}")
+        logger.error(f"Error parsing JSON response: {e}")
         return None
     except Exception as e:
-        logger.info(f"Error modifying data: {e}")
+        logger.error(f"Error modifying data: {e}")
         return None
