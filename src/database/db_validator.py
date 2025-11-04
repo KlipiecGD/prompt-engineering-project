@@ -49,7 +49,7 @@ class PostgreSQLValidator:
             self.cursor = self.conn.cursor()
             return True
         except Exception as e:
-            logger.info(f"Connection error: {e}")
+            logger.error(f"Connection error: {e}")
             return False
     
     def disconnect(self):

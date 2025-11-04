@@ -11,7 +11,7 @@ class Config:
         Initialize configuration from YAML file.
         
         Args:
-            config_path (str): Path to the config YAML file, defaults to "config.yaml"
+            config_path (str): Path to the config YAML file, defaults to "src/config/config.yaml"
         """
         config_file = Path(config_path)
         

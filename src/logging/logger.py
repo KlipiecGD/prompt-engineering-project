@@ -4,7 +4,7 @@ from pathlib import Path
 
 def setup_logger(
     name: str = "app",
-    level: int = logging.INFO,
+    level: int = logging.DEBUG,
     log_file: str = None,
     format_string: str = None
 ) -> logging.Logger:
@@ -56,5 +56,6 @@ def setup_logger(
 # Initialize the global logger
 logger = setup_logger(
     name="app",
-    level=logging.INFO,
+    level=logging.DEBUG,
 )
+

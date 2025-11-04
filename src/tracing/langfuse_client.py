@@ -49,9 +49,13 @@ def is_langfuse_enabled() -> bool:
 
 
 # Decorator for automatic tracing
-def trace_llm(name: str = None):
+def trace_llm(name: str = None) -> callable:
     """
     Decorator to automatically trace LLM functions.
+    Args:
+        name (str): Optional name for the traced function. If not provided, function name is used.
+    Returns:
+        Decorated function with tracing if Langfuse is enabled.
     
     Usage:
         @trace_llm("function_name")
