@@ -136,7 +136,14 @@ modification_validation_tool = Tool(function_declarations=[modification_validati
 
 # Helper function to create error feedback
 def create_validation_error_feedback(function_response: dict, generated_data: dict) -> str:
-    """Create detailed error feedback for validation failures."""
+    """
+    Create detailed error feedback for validation failures.
+    Args:
+        function_response (dict): The response from the validation function containing error details.
+        generated_data (dict): The previously generated data that caused the error.
+    Returns:
+        str: Formatted feedback string.
+    """
     error_details = function_response.get("error_details", {})
     error_message = function_response.get("error_message", "Unknown error")
     
@@ -163,7 +170,15 @@ Previous generated data that caused the error:
 
 
 def create_modification_error_feedback(function_response: dict, modified_tables: dict, current_data: dict) -> str:
-    """Create detailed error feedback for modification validation failures."""
+    """
+    Create detailed error feedback for modification validation failures.
+    Args:
+        function_response (dict): The response from the validation function containing error details.
+        modified_tables (dict): The modified tables that caused the error.
+        current_data (dict): The current state of the database before modification.
+    Returns:
+        str: Formatted feedback string.
+    """
     error_details = function_response.get("error_details", {})
     error_message = function_response.get("error_message", "Unknown error")
     
@@ -204,6 +219,16 @@ def generate_synthetic_data_with_function_calling(
     """
     Generate synthetic data using function calling approach.
     The LLM can call validation function and iteratively fix errors.
+    Args:
+        client (genai.Client): GenAI client instance.
+        validator (PostgreSQLValidator): Database validator instance.
+        ddl_schema (str): The DDL schema string.
+        user_instructions (str): Additional user instructions for data generation.
+        num_rows (int): Number of rows to generate per table.
+        temperature (float): LLM temperature setting.
+        max_tokens (int): Maximum tokens for LLM response.
+    Returns:
+        tuple: (generated_data, success_flag, error_message, error_details)
     """
     
     # Ensure connection and schema
@@ -387,6 +412,16 @@ def modify_data_with_function_calling(
     """
     Modify data using function calling approach.
     The LLM can call validation function and iteratively fix errors.
+
+    Args:
+        client (genai.Client): GenAI client instance.
+        validator (PostgreSQLValidator): Database validator instance.
+        ddl_schema (str): The DDL schema string.
+        user_feedback (str): User's modification instructions.
+        temperature (float): LLM temperature setting.
+        max_tokens (int): Maximum tokens for LLM response.
+    Returns:
+        tuple: (modified_data, success_flag, error_message, error_details)
     """
     
     # Fetch current data from database
