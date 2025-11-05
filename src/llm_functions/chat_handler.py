@@ -1,5 +1,3 @@
-import json
-import traceback
 from google import genai
 from google.genai.types import GenerateContentConfig, Content, Part
 from typing import Any, Generator
@@ -129,7 +127,6 @@ IMPORTANT: After calling a tool, DO NOT provide additional text responses. The q
                                 "content": f"Query executed successfully. Retrieved {len(result_df)} rows."
                             }
                             
-                            # Sample data is already JSON-serializable (converted by sql_client)
                             sample_data = result_df.head(5).to_dict('records')
                             
                             function_response = {
@@ -204,8 +201,8 @@ IMPORTANT: After calling a tool, DO NOT provide additional text responses. The q
                 
                 except Exception as e:
                     error_occurred = True
-                    error_msg = f"Error executing {function_name}: {str(e)}\n{traceback.format_exc()}"
-                    logger.info(error_msg)
+                    error_msg = f"Error executing {function_name}: {str(e)}"
+                    logger.error(error_msg)
                     
                     yield {
                         "type": "error",
@@ -259,8 +256,8 @@ IMPORTANT: After calling a tool, DO NOT provide additional text responses. The q
                 break
         
         except Exception as e:
-            error_msg = f"Error in chat iteration: {str(e)}\n{traceback.format_exc()}"
-            logger.info(error_msg)
+            error_msg = f"Error in chat iteration: {str(e)}"
+            logger.error(error_msg)
             
             yield {
                 "type": "error",

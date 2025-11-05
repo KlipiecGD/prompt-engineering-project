@@ -1,9 +1,8 @@
 from typing import Any, Optional
 from google.genai.types import Tool, FunctionDeclaration
 from google import genai
-from google.genai.types import GenerateContentConfig, FinishReason
+from google.genai.types import GenerateContentConfig, FinishReason, Content, Part, FunctionResponse, FunctionCall
 import json
-import traceback
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
@@ -50,6 +49,12 @@ def validate_synthetic_data(data: dict[str, list[dict[str, Any]]], validator: Po
 def validate_modified_data(modified_tables: dict[str, list[dict[str, Any]]], validator: PostgreSQLValidator, current_data: dict[str, Any]) -> dict[str, Any]:
     """
     Validates modified data with enhanced error reporting.
+    Args:
+        modified_tables (dict): Dictionary with modified table names as keys and their complete new data as values.
+        validator (PostgreSQLValidator): Database validator instance.
+        current_data (dict): Current state of the database before modification.
+    Returns:
+        dict with validation result, error message, error details, and current database state.
     """
     if not validator:
         return {
@@ -145,35 +150,15 @@ Details:
 - Row Index: {error_details.get('row_index', 'Unknown')}
 - Error Type: {error_details.get('error_type', 'Unknown')}
 - PostgreSQL Error: {error_details.get('error', 'Unknown')}
-"""
-    
-    # Add detail if available (contains FK constraint info)
-    if error_details.get('detail'):
-        feedback += f"- Detail: {error_details.get('detail')}\n"
-    
-    # Add insertion order if available
-    if error_details.get('insertion_order'):
-        feedback += f"- Insertion Order: {error_details.get('insertion_order')}\n"
-    
-    feedback += f"""
+
 Problematic Row Data:
 {json.dumps(error_details.get('row_data', {}), indent=2)}
 
-CRITICAL INSTRUCTIONS FOR FIXING THIS ERROR:
-1. Foreign key values MUST exist in the parent table's primary key column
-2. Ensure parent table data is generated BEFORE child table data
-3. Verify that the foreign key value you're using actually exists in the referenced table
-4. Check the insertion order above - tables are inserted in dependency order
-
-Please regenerate ALL the data with these fixes. Pay special attention to:
-- Data type correctness
-- Constraint violations (UNIQUE, NOT NULL, CHECK, FOREIGN KEY)
-- Referential integrity (ensure foreign keys reference existing primary keys)
-- Value ranges and formats
-
 Previous generated data that caused the error:
 {json.dumps(generated_data, indent=2)}
+
 """
+
     return feedback
 
 
@@ -192,23 +177,8 @@ Error Details:
 - Row Index: {error_details.get('row_index', 'Unknown')}
 - Error Type: {error_details.get('error_type', 'Unknown')}
 - PostgreSQL Error: {error_details.get('error', 'Unknown')}
-"""
-    
-    # Add detail if available
-    if error_details.get('detail'):
-        feedback += f"- Detail: {error_details.get('detail')}\n"
-    
-    feedback += f"""
 Problematic Row:
 {json.dumps(error_details.get('row_data', {}), indent=2)}
-
-CRITICAL: You must fix this error while maintaining referential integrity with other tables.
-Remember to regenerate COMPLETE table data (all rows), not just the modified rows.
-
-Key points:
-1. If you're modifying a table with foreign keys, ensure referenced values exist
-2. If you're modifying a parent table, you may need to also modify child tables
-3. Check that all foreign key relationships remain valid after the modification
 
 Current database state (before your modification):
 {json.dumps(current_data, indent=2)}
@@ -244,16 +214,25 @@ def generate_synthetic_data_with_function_calling(
     if not schema_success:
         return None, False, f"Failed to create DDL schema: {schema_error}", None
     
-    # Initial prompt
+    # Initial prompt - improved to prevent malformed function calls
     prompt = create_generation_prompt(ddl_schema, user_instructions, num_rows)
     prompt += """
 
-IMPORTANT: After generating the data, YOU MUST CALL the validate_synthetic_data function to check if it's valid.
-If validation fails, analyze the error details, then regenerate the data with corrections.
-Continue this process until the data passes validation. Pay attention to referential integrity and constraints.
+CRITICAL INSTRUCTION: After generating the data, you must validate it by calling the validate_synthetic_data function.
+
+To call the function, use this exact format:
+- Function name: validate_synthetic_data
+- Parameter: data (a dictionary with table names as keys and arrays of records as values)
+
+DO NOT wrap the function call in print() or any other code.
+DO NOT use default_api or any prefix.
+Simply call: validate_synthetic_data with the data parameter.
+
+If validation fails, analyze the error and regenerate the data with corrections.
+Continue until validation passes.
 """
     
-    messages = [{"role": "user", "parts": [{"text": prompt}]}]
+    messages = [Content(role="user", parts=[Part(text=prompt)])]
     
     iterations = 0
     max_iterations = 10
@@ -277,13 +256,33 @@ Continue this process until the data passes validation. Pay attention to referen
                 )
             )
             
+            # Handle malformed function calls
+            if response.candidates[0].finish_reason == FinishReason.MALFORMED_FUNCTION_CALL:
+                logger.warning("⚠️ Malformed function call detected")
+                finish_message = response.candidates[0].finish_message
+                logger.debug(f"Finish message: {finish_message}")
+                
+                # Add error feedback to conversation
+                error_msg = """
+Your previous function call was malformed. 
+
+IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call.
+
+Call the function directly like this:
+validate_synthetic_data(data=your_data_dictionary)
+
+Please try again with the correct format.
+"""
+                messages.append(Content(role="user", parts=[Part(text=error_msg)]))
+                continue
+            
             if response.candidates[0].finish_reason == FinishReason.SAFETY:
                 logger.warning("Response blocked by safety settings")
                 return None, False, "Response blocked by safety settings", None
             
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
-                logger.info(f"⚠️ Empty or malformed response from LLM")
+                logger.warning(f"⚠️ Empty or malformed response from LLM")
                 return None, False, "Empty response from LLM", None
             
             # Check if LLM wants to call a function
@@ -305,32 +304,37 @@ Continue this process until the data passes validation. Pay attention to referen
                         validator.disconnect()
                         return data_to_validate, True, None, None
                     else:
-                        logger.info(f"❌ Validation failed: {function_response['error_message']}")
-                        logger.info(data_to_validate)
+                        logger.error(f"❌ Validation failed: {function_response['error_message']}")
 
                         # Create error feedback
                         error_feedback = create_validation_error_feedback(function_response, data_to_validate)
 
                         # Add function call and response to conversation
-                        messages.append({
-                            "role": "model",
-                            "parts": [{"function_call": function_call}]
-                        })
-                        messages.append({
-                            "role": "user",
-                            "parts": [{"function_response": {
-                                "name": function_call.name,
-                                "response": function_response
-                            }}]
-                        })
+                        messages.append(
+                            Content(
+                                role="model", 
+                                parts=[Part(function_call=function_call)]
+                            )
+                        )
+                        messages.append(
+                            Content(
+                                role="user",
+                                parts=[Part(function_response=FunctionResponse(
+                                    name=function_call.name, 
+                                    response=function_response
+                                ))]
+                            )
+                        )
                         
                         # Add error feedback as additional user message
-                        messages.append({
-                            "role": "user",
-                            "parts": [{"text": error_feedback}]
-                        })
-                        
-                        # Recrete schema to reset state
+                        messages.append(
+                            Content(
+                                role="user", 
+                                parts=[Part(text=error_feedback)]
+                            )
+                        )
+
+                        # Recreate schema to reset state
                         validator.create_schema_from_ddl(ddl_schema)
                         
                         continue
@@ -340,36 +344,33 @@ Continue this process until the data passes validation. Pay attention to referen
                 if hasattr(part, 'text') and part.text:
                     response_text = part.text
                     logger.info(f"💬 LLM response (no function call): {response_text[:200]}...")
-                    
-                    try:
-                        final_data = json.loads(response_text)
-                        function_response = validate_synthetic_data(final_data, validator)
-                        
-                        if function_response["valid"]:
-                            validator.disconnect()
-                            return final_data, True, None, None
-                        else:
-                            validator.disconnect()
-                            return final_data, False, function_response["error_message"], function_response["error_details"]
-                            
-                    except json.JSONDecodeError:
+                    if "I can only help with generating synthetic data based on the provided DDL schema." in response_text:
+                        logger.info("ℹ️ LLM indicated inability to assist further.")
                         validator.disconnect()
-                        return None, False, "LLM did not call validation function or return valid JSON", None
+                        return None, False, "User message is invalid.", None
+                    
+                    # Prompt LLM to call the function
+                    reminder = """
+You must call the validate_synthetic_data function to validate the data.
+Do not just describe the data - actually call the function with the data parameter.
+"""
+                    messages.append(Content(role="model", parts=[part]))
+                    messages.append(Content(role="user", parts=[Part(text=reminder)]))
+                    continue
                 else:
-                    logger.info(f"⚠️ Unexpected response part structure: {part}")
+                    logger.error(f"⚠️ Unexpected response part structure: {part}")
                     validator.disconnect()
                     return None, False, "Unexpected response structure from LLM", None
         
         except Exception as e:
-            logger.info(f"❌ Error in iteration {iterations}: {e}")
-            traceback.print_exc()
+            logger.error(f"❌ Error in iteration {iterations}: {e}")
             validator.disconnect()
             return None, False, f"Function calling error: {str(e)}", {
                 'error_type': 'FunctionCallingError',
                 'error': str(e)
             }
     
-    logger.info(f"⚠️ Max iterations ({max_iterations}) reached")
+    logger.error(f"⚠️ Max iterations ({max_iterations}) reached")
     validator.disconnect()
     return None, False, f"Max iterations reached without valid data", None
 
@@ -398,18 +399,27 @@ def modify_data_with_function_calling(
 
     logger.info(f"Fetched current data from DB: {list(current_data.keys())}")
 
-    # Initial prompt
+    # Initial prompt - improved to prevent malformed function calls
     prompt = create_modification_prompt(current_data, ddl_schema, user_feedback)
     prompt += """
 
-IMPORTANT: After modifying the data, you MUST CALL the validate_modified_data function to check if it's valid.
+CRITICAL INSTRUCTION: After modifying the data, you must validate it by calling the validate_modified_data function.
+
+To call the function, use this exact format:
+- Function name: validate_modified_data
+- Parameter: modified_tables (a dictionary with ONLY the modified table names and their complete data)
+
+DO NOT wrap the function call in print() or any other code.
+DO NOT use default_api or any prefix.
+Simply call: validate_modified_data with the modified_tables parameter.
+
 Pass ONLY the tables you modified (with ALL their rows) to the function.
-If validation fails, analyze the error details, then regenerate with corrections.
-Continue until the data passes validation.
+If validation fails, analyze the error and regenerate with corrections.
+Continue until validation passes.
 """
-    
-    messages = [{"role": "user", "parts": [{"text": prompt}]}]
-    
+
+    messages = [Content(role="user", parts=[Part(text=prompt)])]
+
     iterations = 0
     max_iterations = 10
 
@@ -432,6 +442,28 @@ Continue until the data passes validation.
                 )
             )
             
+            # Handle malformed function calls
+            if response.candidates[0].finish_reason == FinishReason.MALFORMED_FUNCTION_CALL:
+                logger.warning("⚠️ Malformed function call detected")
+                finish_message = response.candidates[0].finish_message
+                logger.debug(f"Finish message: {finish_message}")
+                
+                # Add error feedback to conversation
+                error_msg = """
+Your previous function call was malformed.
+
+IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call.
+
+Call the function directly like this:
+validate_modified_data(modified_tables=your_modified_tables_dictionary)
+
+The modified_tables parameter should contain ONLY the tables you modified, with ALL their rows.
+
+Please try again with the correct format.
+"""
+                messages.append(Content(role="user", parts=[Part(text=error_msg)]))
+                continue
+            
             if response.candidates[0].finish_reason == FinishReason.SAFETY:
                 logger.warning("Response blocked by safety settings")
                 return None, False, "Response blocked by safety settings", None
@@ -439,6 +471,7 @@ Continue until the data passes validation.
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
                 logger.info(f"⚠️ Empty or malformed response from LLM")
+                logger.debug(f"Response content: {response}")
                 return None, False, "Empty response from LLM", None
             
             # Check if LLM wants to call a function
@@ -461,58 +494,60 @@ Continue until the data passes validation.
                         final_data.update(modified_tables)
                         return final_data, True, None, None
                     else:
-                        logger.info(f"❌ Validation failed: {function_response['error_message']}")
+                        logger.error(f"❌ Validation failed: {function_response['error_message']}")
                         
                         # Create error feedback
                         error_feedback = create_modification_error_feedback(function_response, modified_tables, current_data)
                         
                         # Add function call and response to conversation
-                        messages.append({
-                            "role": "model",
-                            "parts": [{"function_call": function_call}]
-                        })
-                        messages.append({
-                            "role": "user",
-                            "parts": [{"function_response": {
-                                "name": function_call.name,
-                                "response": function_response
-                            }}]
-                        })
+                        messages.append(Content(
+                            role="model", 
+                            parts=[Part(function_call=function_call)]
+                        ))
+                        messages.append(Content(
+                            role="user",
+                            parts=[Part(function_response=FunctionResponse(
+                                name=function_call.name, 
+                                response=function_response
+                            ))]
+                        ))
                         
                         # Add error feedback as additional user message
-                        messages.append({
-                            "role": "user",
-                            "parts": [{"text": error_feedback}]
-                        })
-                        
+                        messages.append(Content(
+                            role="user",
+                            parts=[Part(text=error_feedback)]
+                        ))
+
                         continue
             
             else:
                 # LLM provided text response without function call
-                response_text = response.candidates[0].content.parts[0].text
-                logger.info(f"💬 LLM response (no function call): {response_text[:200]}...")
-                
-                try:
-                    modified_tables = json.loads(response_text)
-                    function_response = validate_modified_data(modified_tables, validator, current_data)
-
-                    if function_response["valid"]:
-                        final_data = current_data.copy()
-                        final_data.update(modified_tables)
-                        return final_data, True, None, None
-                    else:
-                        return None, False, function_response["error_message"], function_response["error_details"]
-                        
-                except json.JSONDecodeError:
-                    return None, False, "LLM did not call validation function or return valid JSON", None
+                if hasattr(part, 'text') and part.text:
+                    response_text = part.text
+                    logger.info(f"💬 LLM response (no function call): {response_text[:200]}...")
+                    if "I can only help with generating synthetic data based on the provided DDL schema." in response_text:
+                        logger.info("ℹ️ LLM indicated inability to assist further.")
+                        return None, False, "User message is invalid.", None
+                    
+                    # Prompt LLM to call the function
+                    reminder = """
+You must call the validate_modified_data function to validate the modifications.
+Do not just describe the modifications - actually call the function with the modified_tables parameter.
+"""
+                    messages.append(Content(role="model", parts=[part]))
+                    messages.append(Content(role="user", parts=[Part(text=reminder)]))
+                    continue
+                    
+                else:
+                    logger.error(f"⚠️ Unexpected response part structure: {part}")
+                    return None, False, "Unexpected response structure from LLM", None
         
         except Exception as e:
-            logger.info(f"❌ Error in iteration {iterations}: {e}")
-            traceback.print_exc()
+            logger.error(f"❌ Error in iteration {iterations}: {e}")
             return None, False, f"Function calling error: {str(e)}", {
                 'error_type': 'FunctionCallingError',
                 'error': str(e)
             }
     
-    logger.info(f"⚠️ Max iterations ({max_iterations}) reached")
+    logger.error(f"⚠️ Max iterations ({max_iterations}) reached")
     return None, False, f"Max iterations reached without valid modifications", None

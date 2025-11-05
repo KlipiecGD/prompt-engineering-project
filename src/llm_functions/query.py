@@ -1,7 +1,7 @@
 from typing import Optional
 import pandas as pd
 from google import genai
-from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool  
+from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool, FinishReason
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
@@ -58,7 +58,7 @@ def sql_generation(
         
         if sql_query is None:
             error = "Failed to generate SQL query from LLM"
-            logger.info(error)
+            logger.error(error)
             continue
         
         logger.info(f"Generated SQL: {sql_query}")
@@ -72,10 +72,10 @@ def sql_generation(
             return sql_query, result_df, None
         else:
             # Error occurred, will retry with error feedback
-            logger.info(f"❌ SQL execution failed: {error}")
+            logger.error(f"❌ SQL execution failed: {error}")
     
     # Max retries reached without success
-    logger.info(f"Failed to generate valid SQL after {max_retries} attempts")
+    logger.error(f"Failed to generate valid SQL after {max_retries} attempts")
     return sql_query, None, error
 
 def _generate_sql_query(
@@ -88,10 +88,10 @@ def _generate_sql_query(
     Internal function to generate SQL query using LLM.
     
     Args:
-        client: Gemini client instance
-        ddl_schema: DDL schema string
-        user_query: User's natural language question
-        error: Previous error message if any
+        client (genai.Client): Gemini client instance
+        ddl_schema (str): DDL schema string
+        user_query (str): User's natural language question
+        error (str): Previous error message if any
     
     Returns:
         Generated SQL query string or None if generation failed
@@ -122,6 +122,10 @@ Please fix the SQL query to address this error."""
                 safety_settings=SAFETY_SETTINGS
             )
         )
+
+        if response.candidates[0].finish_reason == FinishReason.SAFETY:
+            logger.warning("SQL generation blocked by safety settings")
+            return None
         
         sql_query = response.text.strip()
         
@@ -134,7 +138,7 @@ Please fix the SQL query to address this error."""
         return sql_query
     
     except Exception as e:
-        logger.info(f"Error generating SQL: {e}")
+        logger.error(f"Error generating SQL: {e}")
         return None
 
 

@@ -4,10 +4,10 @@ client ✅
 tracing ✅
 config ✅
 database ✅
-llm_functions:
+llm_functions:✅
     -no_validation ✅
     -validation ✅
-    -
-    -
-    -
-    -
+    -function calling ✅
+    -plotting ✅
+    -query ✅
+    -chat handler ✅

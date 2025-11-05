@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd 
+import time
 
 from src.config.config import config
 from src.client.client_setup import get_client
@@ -22,6 +23,7 @@ def initialize_client():
 def initialize_db_validator():
     return get_postgresql_validator()
 
+# Initialize SQL client for executing queries
 @st.cache_resource
 def initialize_sql_client():
     return get_sql_client()
@@ -145,9 +147,8 @@ if st.session_state.page == "data_generation":
             if generated_data and is_valid:
                 st.session_state.generated_data = generated_data
                 st.success(f"✅ Generated {len(generated_data)} tables! Data passed PostgreSQL validation.")
-                st.info("💡 The LLM iteratively validated and fixed the data using function calling.")
             elif generated_data and not is_valid:
-                st.warning(f"⚠️ Data generated but FAILED validation after LLM attempts.")
+                st.warning(f"⚠️ Data generated but failed validation after LLM attempts.")
                 st.error(f"Last Error: {error_message}")
                 st.markdown("---")
                 st.markdown("**Detailed Validation Error:**")
@@ -217,7 +218,6 @@ if st.session_state.page == "data_generation":
                                 if updated_data and is_valid:
                                     st.session_state.generated_data = updated_data
                                     st.success(f"✅ Data modified and validated successfully!")
-                                    st.info("💡 The LLM used function calling to validate modifications.")
                                     st.rerun()
                                 else:
                                     st.error("❌ Failed to apply modifications after validation.")
@@ -258,6 +258,7 @@ if st.session_state.page == "data_generation":
                 )
             with submit_col:
                 st.button("✏️ Submit", type="primary", width='stretch', disabled=True)
+
 # Talk to your data page
 elif st.session_state.page == "talk_to_data":
     # Initialize processing flag if not exists
@@ -324,6 +325,7 @@ elif st.session_state.page == "talk_to_data":
         if st.session_state.is_processing:
             with st.chat_message("assistant", avatar="🤖"):
                 status_placeholder = st.empty()
+                text_placeholder = st.empty()
                 sql_placeholder = st.empty()
                 result_placeholder = st.empty()
                 plot_placeholder = st.empty()
@@ -332,6 +334,9 @@ elif st.session_state.page == "talk_to_data":
                 assistant_message = {
                     "role": "assistant"
                 }
+                
+                # For streaming text
+                streamed_text = ""
                 
                 try:
                     # Stream the response
@@ -344,15 +349,29 @@ elif st.session_state.page == "talk_to_data":
                         max_tokens=4000
                     ):
                         if chunk["type"] == "function_call":
-                            status_placeholder.info(f"🔄 {chunk['content']}")
+                            # Stream status message character by character
+                            status_msg = f"🔄 {chunk['content']}"
+                            temp_status = ""
+                            for char in status_msg:
+                                temp_status += char
+                                status_placeholder.info(temp_status)
+                                time.sleep(0.01)
                         
                         elif chunk["type"] == "function_response":
                             function_name = chunk["function_name"]
                             
                             if function_name == "sql_generation":
-                                # Display SQL query
+                                # Display SQL query with streaming effect
                                 sql_placeholder.markdown("**SQL Query:**")
-                                sql_placeholder.code(chunk["sql_query"], language="sql")
+                                sql_query = chunk["sql_query"]
+                                temp_sql = ""
+                                
+                                # Stream SQL query
+                                sql_code_placeholder = sql_placeholder.empty()
+                                for char in sql_query:
+                                    temp_sql += char
+                                    sql_code_placeholder.code(temp_sql, language="sql")
+                                    time.sleep(0.005)
                                 
                                 # Display results
                                 result_placeholder.markdown("**Query Results:**")
@@ -377,17 +396,38 @@ elif st.session_state.page == "talk_to_data":
                                 # Save to assistant message
                                 assistant_message["plot_path"] = chunk["plot_path"]
                             
-                            status_placeholder.success(f"✅ {chunk['content']}")
+                            # Stream success message
+                            success_msg = f"✅ {chunk['content']}"
+                            temp_status = ""
+                            for char in success_msg:
+                                temp_status += char
+                                status_placeholder.success(temp_status)
+                                time.sleep(0.01)
+                            
+                            # Clear status after a moment
+                            time.sleep(0.5)
+                            status_placeholder.empty()
                         
                         elif chunk["type"] == "text":
-                            # This shouldn't happen with our setup, but handle it
-                            sql_placeholder.markdown(chunk["content"])
-                            assistant_message["text"] = chunk.get("content", "")
+                            # Stream text response character by character
+                            text_content = chunk.get("content", "")
+                            for char in text_content:
+                                streamed_text += char
+                                text_placeholder.markdown(streamed_text)
+                                time.sleep(0.02)
+                            
+                            assistant_message["text"] = streamed_text
                         
                         elif chunk["type"] == "error":
-                            error_msg = chunk["content"]
-                            status_placeholder.error(f"❌ {error_msg}")
-                            assistant_message["error"] = error_msg
+                            # Stream error message
+                            error_msg = f"❌ {chunk['content']}"
+                            temp_error = ""
+                            for char in error_msg:
+                                temp_error += char
+                                status_placeholder.error(temp_error)
+                                time.sleep(0.01)
+                            
+                            assistant_message["error"] = chunk["content"]
                         
                         elif chunk["type"] == "complete":
                             status_placeholder.empty()
@@ -440,9 +480,15 @@ elif st.session_state.page == "talk_to_data":
                     
                 except Exception as e:
                     error_msg = f"Error processing request: {str(e)}"
-                    st.error(error_msg)
-                    logger.info(f"Chat error: {error_msg}")
-                    
+                    # Stream error message
+                    temp_error = ""
+                    for char in error_msg:
+                        temp_error += char
+                        status_placeholder.error(temp_error)
+                        time.sleep(0.01)
+
+                    logger.error(f"Chat error: {error_msg}")
+
                     st.session_state.chat_messages.append({
                         "role": "assistant",
                         "content": f"Error: {str(e)}"

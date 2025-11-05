@@ -5,9 +5,9 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import pandas as pd
 from datetime import datetime
-from typing import Optional, Tuple
+from typing import Optional
 from google import genai
-from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool  
+from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool, FinishReason 
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
@@ -25,7 +25,7 @@ def plot_generation(
     ddl_schema: str,
     user_query: str,
     sql_client: SQLClient
-) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """
     Generate and execute plotting code to create visualizations.
     
@@ -36,11 +36,11 @@ def plot_generation(
     4. Saves the plot as an image
     
     Args:
-        client: Gemini client instance
-        ddl_schema: DDL schema string (provided by code, not LLM)
-        user_query: User's natural language visualization request
-        sql_client: SQL client for database operations
-    
+        client (genai.Client): Gemini client instance
+        ddl_schema (str): DDL schema string (provided by code, not LLM)
+        user_query (str): User's natural language visualization request
+        sql_client (SQLClient): SQL client for database operations
+
     Returns:
         Tuple of (plot_path, plot_code, error):
         - If successful: (path_to_image, code_string, None)
@@ -97,7 +97,7 @@ def plot_generation(
     
     except Exception as e:
         error_msg = f"Error in plot generation: {str(e)}"
-        logger.info(error_msg)
+        logger.error(error_msg)
         return None, None, error_msg
 
 def _generate_plot_sql(
@@ -107,6 +107,12 @@ def _generate_plot_sql(
 ) -> Optional[str]:
     """
     Generate SQL query to fetch data needed for the plot.
+    Args:
+        client (genai.Client): Gemini client instance
+        ddl_schema (str): DDL schema string
+        user_query (str): User's natural language visualization request
+    Returns:
+        Generated SQL query string or None if generation failed
     """
     prompt = f"""DDL Schema:
 ```sql
@@ -133,6 +139,10 @@ Output ONLY the SQL query without any markdown formatting or explanations.
             )
         )
         
+        if response.candidates[0].finish_reason == FinishReason.SAFETY:
+            logger.warning("Response blocked by safety settings")
+            return None, False, "Response blocked by safety settings", None
+        
         sql_query = response.text.strip()
         
         # Remove markdown code blocks if present
@@ -144,7 +154,7 @@ Output ONLY the SQL query without any markdown formatting or explanations.
         return sql_query
     
     except Exception as e:
-        logger.info(f"Error generating SQL for plot: {e}")
+        logger.error(f"Error generating SQL for plot: {e}")
         return None
 
 def _generate_plot_code(
@@ -155,6 +165,13 @@ def _generate_plot_code(
 ) -> Optional[str]:
     """
     Generate Python plotting code using Seaborn/Matplotlib.
+    Args:
+        client (genai.Client): Gemini client instance
+        ddl_schema (str): DDL schema string
+        user_query (str): User's natural language visualization request
+        df: DataFrame with the data
+    Returns:
+        Generated Python code string or None if generation failed
     """
     # Get sample of data structure
     data_info = f"""
@@ -190,7 +207,11 @@ A DataFrame named 'df' is already available with the data shown above.
                 safety_settings=SAFETY_SETTINGS
             )
         )
-        
+
+        if response.candidates[0].finish_reason == FinishReason.SAFETY:
+            logger.warning("Response blocked by safety settings")
+            return None
+
         plot_code = response.text.strip()
         
         # Extract code from markdown if present
@@ -202,16 +223,16 @@ A DataFrame named 'df' is already available with the data shown above.
         return plot_code
     
     except Exception as e:
-        logger.info(f"Error generating plot code: {e}")
+        logger.error(f"Error generating plot code: {e}")
         return None
 
-def _execute_plot_code(plot_code: str, df) -> Optional[str]:
+def _execute_plot_code(plot_code: str, df: pd.DataFrame) -> Optional[str]:
     """
     Execute the plotting code and save the plot as an image.
     
     Args:
-        plot_code: Python code string to execute
-        df: DataFrame with the data
+        plot_code (str): Python code string to execute
+        df (pd.DataFrame): DataFrame with the data
     
     Returns:
         Path to saved plot image or None if execution failed
@@ -240,7 +261,7 @@ def _execute_plot_code(plot_code: str, df) -> Optional[str]:
         return plot_path
     
     except Exception as e:
-        logger.info(f"Error executing plot code: {e}")
+        logger.error(f"Error executing plot code: {e}")
         plt.close('all')  # Clean up on error
         return None
 
