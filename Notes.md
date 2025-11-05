@@ -9,7 +9,7 @@
       - we can only add/remove columns or rows
 - Theoretically it is possible to change column names/types using sql queries but we keep the ddl schema as something static that describes the current state of the db, so it will no make a lot of sense to change column names/types
 
-## Guardrails  jailbreaks
+## Guardrails and jailbreaks
 
 - Improved prompts to avoid generating invalid data or things that the llm is not capable of doing
 - Added Gemini Safety Settings to avoid inappropriate content
