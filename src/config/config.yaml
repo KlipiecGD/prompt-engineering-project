@@ -7,7 +7,7 @@ generation:
   top_p: 0.95
   top_k: 40
   num_rows: 5
-  max_retries: 3
+  max_retries: 5
   
 # Token Limits and Warnings
 limits:

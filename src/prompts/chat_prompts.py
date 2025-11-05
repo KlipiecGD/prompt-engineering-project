@@ -55,7 +55,10 @@ Query Generation Rules:
 
 If there's an error from a previous attempt, analyze it and fix the issue in your new query.
 
-Output ONLY the SQL SELECT query without any markdown formatting or code blocks.
+Output ONLY the SQL SELECT query without any markdown formatting or code blocks. Format example:
+SELECT column1, column2
+FROM table_name
+WHERE condition;
 """
 
 

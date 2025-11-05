@@ -3,6 +3,8 @@ from typing import Optional
 from langfuse import Langfuse, observe
 from dotenv import load_dotenv
 
+from src.logging.logger import logger
+
 load_dotenv()
 
 # Initialize Langfuse client
@@ -26,7 +28,7 @@ def get_langfuse() -> Optional[Langfuse]:
     host = os.getenv("LANGFUSE_HOST")
     
     if not public_key or not secret_key:
-        print("Langfuse credentials not found. Tracing disabled.")
+        logger.warning("Langfuse credentials not found. Tracing disabled.")
         return None
     
     try:
@@ -36,10 +38,10 @@ def get_langfuse() -> Optional[Langfuse]:
             host=host,
             timeout=20
         )
-        print("Langfuse initialized successfully")
+        logger.info("Langfuse initialized successfully")
         return _langfuse_client
     except Exception as e:
-        print(f"Failed to initialize Langfuse: {e}")
+        logger.error(f"Failed to initialize Langfuse: {e}")
         return None
 
 

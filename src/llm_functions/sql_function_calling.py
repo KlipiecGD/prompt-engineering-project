@@ -6,7 +6,7 @@ import json
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
-from src.prompts.sql_creation_modification import create_generation_prompt, create_modification_prompt, SYSTEM_PROMPT
+from src.prompts.sql_generation_prompts import create_generation_prompt, create_modification_prompt, SYSTEM_PROMPT
 from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
 from src.tracing.langfuse_client import trace_llm
@@ -248,7 +248,7 @@ Continue until execution succeeds.
     messages = [Content(role="user", parts=[Part(text=prompt)])]
     
     iterations = 0
-    max_iterations = 10
+    max_iterations = config.generation.get('max_retries', 5)
     
     logger.info("Starting SQL generation with function calling...")
     
@@ -445,7 +445,7 @@ Continue until execution succeeds.
     messages = [Content(role="user", parts=[Part(text=prompt)])]
 
     iterations = 0
-    max_iterations = 10
+    max_iterations = config.generation.get('max_retries', 5)
 
     logger.info("Starting SQL modification with function calling...")
 

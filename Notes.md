@@ -23,3 +23,6 @@
 - validation.py - app with data validation
 - app_function_calling.py - app with function calling and data validation
 - app_sql_function_calling.py - app with function calling and creating and modifying data using SQL - most efficient and reliable one, it works with this library schema which is most complex one
+
+## General questions
+- Which version of the app keep?
