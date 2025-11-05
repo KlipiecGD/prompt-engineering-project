@@ -1,27 +1,24 @@
 import os
+import re
 from typing import Optional
-from langfuse import Langfuse, observe
+from functools import wraps
+from langfuse import Langfuse, observe, get_client
 from dotenv import load_dotenv
 
 from src.logging.logger import logger
+from src.config.safety_settings import JAILBREAK_PATTERNS
 
 load_dotenv()
 
-# Initialize Langfuse client
-_langfuse_client = None
 
-def get_langfuse() -> Optional[Langfuse]:
+def initialize_langfuse() -> Optional[Langfuse]:
     """
-    Get or create Langfuse client instance.
+    Initialize Langfuse client instance.
+    Call this once at app startup.
     
     Returns:
         Langfuse client instance or None if credentials not configured
     """
-    global _langfuse_client
-    
-    if _langfuse_client is not None:
-        return _langfuse_client
-    
     # Check if credentials are available
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY")
@@ -32,42 +29,116 @@ def get_langfuse() -> Optional[Langfuse]:
         return None
     
     try:
-        _langfuse_client = Langfuse(
+        langfuse_client = Langfuse(
             public_key=public_key,
             secret_key=secret_key,
-            host=host,
+            base_url=host,
             timeout=20
         )
         logger.info("Langfuse initialized successfully")
-        return _langfuse_client
+        return langfuse_client
     except Exception as e:
         logger.error(f"Failed to initialize Langfuse: {e}")
         return None
 
 
-def is_langfuse_enabled() -> bool:
-    """Check if Langfuse is enabled and configured."""
-    return get_langfuse() is not None
-
-
-# Decorator for automatic tracing
-def trace_llm(name: str = None) -> callable:
+def detect_jailbreak(text: str) -> tuple[bool, float]:
     """
-    Decorator to automatically trace LLM functions.
+    Simple jailbreak detection.
+    
+    Args:
+        text (str): Input text to check
+        
+    Returns:
+        Tuple of (is_jailbreak, risk_score)
+    """
+    if not text:
+        return False, 0.0
+    
+    text_lower = text.lower()
+    matches = 0
+    
+    for pattern in JAILBREAK_PATTERNS:
+        if re.search(pattern, text_lower):
+            matches += 1
+    
+    risk_score = min(matches * 0.3, 1.0)
+    is_jailbreak = risk_score > 0.5
+    
+    return is_jailbreak, risk_score
+
+
+def trace_llm(name: str = None, check_jailbreak: bool = False) -> callable:
+    """
+    Decorator to automatically trace LLM functions with optional jailbreak detection.
+    Note: Langfuse must be initialized before using this decorator.
+    
     Args:
         name (str): Optional name for the traced function. If not provided, function name is used.
+        check_jailbreak (bool): If True, checks input for jailbreak attempts and scores them.
+    
     Returns:
         Decorated function with tracing if Langfuse is enabled.
     
     Usage:
-        @trace_llm("function_name")
-        def my_function(...):
+        # Initialize once at app startup
+        langfuse_client = initialize_langfuse()
+        
+        @trace_llm("function_name", check_jailbreak=True)
+        def my_function(prompt: str):
             ...
     """
     def decorator(func):
-        if is_langfuse_enabled():
-            return observe(name=name or func.__name__)(func)
-        else:
-            # If Langfuse not enabled, return original function
+        # Check if Langfuse is available
+        try:
+            get_client()
+            langfuse_enabled = True
+        except:
+            langfuse_enabled = False
+        
+        if not langfuse_enabled:
             return func
+        
+        @observe(name=name or func.__name__)
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            # Try to extract user input for jailbreak detection
+            user_input = None
+            
+            if check_jailbreak:
+                # Check common parameter names
+                for param_name in ['user_instructions', 'user_feedback', 'prompt', 'input_text', 'query', 'text', 'input', 'message']:
+                    if param_name in kwargs:
+                        user_input = kwargs[param_name]
+                        break
+                
+                # Fallback to first string argument
+                if user_input is None and args and isinstance(args[0], str):
+                    user_input = args[0]
+                
+                # Run jailbreak detection
+                if user_input:
+                    is_jailbreak, risk_score = detect_jailbreak(user_input)
+                    
+                    if risk_score > 0:
+                        try:
+                            langfuse = get_client()
+                            langfuse.score_current_trace(
+                                name="jailbreak_risk",
+                                value=risk_score
+                            )
+                            
+                            if is_jailbreak:
+                                langfuse.update_current_trace(
+                                    tags=["jailbreak_attempt"]
+                                )
+                                logger.warning(f"Jailbreak attempt detected (risk: {risk_score:.2f})")
+                        except Exception as e:
+                            logger.error(f"Failed to score jailbreak detection: {e}")
+            
+            # Execute the actual function
+            return func(*args, **kwargs)
+        
+        return wrapper
+    
     return decorator

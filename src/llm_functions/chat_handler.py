@@ -17,7 +17,7 @@ tools = [
     plot_generation_tool
 ]
 
-@trace_llm("chat_message_handling")
+@trace_llm("chat_message_handling", check_jailbreak=False)
 def handle_chat_message(
         client: genai.Client,
         sql_client: SQLClient,

@@ -4,6 +4,7 @@ import time
 
 from src.config.config import config
 from src.client.client_setup import get_client
+from src.tracing.langfuse_client import initialize_langfuse
 from src.llm_functions.sql_function_calling import (
     generate_synthetic_data_with_function_calling_sql,
     modify_data_with_function_calling_sql
@@ -28,10 +29,16 @@ def initialize_db_validator():
 def initialize_sql_client():
     return get_sql_client()
 
+# Initialize Langfuse once at app startup
+@st.cache_resource
+def initialize_langfuse_client():
+    return initialize_langfuse()
+
 
 client = initialize_client()
 db_validator = initialize_db_validator()
 sql_client = initialize_sql_client()
+langfuse_client = initialize_langfuse_client()
 
 # Initialize session state
 if 'page' not in st.session_state:

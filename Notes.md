@@ -16,6 +16,7 @@
 
 ## Langfuse
 - The main logic functions are now wrapped with langfuse decorators to log inputs/outputs and track performance
+- Added jailbreak detection and scoring to langfuse traces for creating synthetic data and modifying data
 
 ## Version of app
 

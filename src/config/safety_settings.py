@@ -26,3 +26,21 @@ SAFETY_SETTINGS = [
         threshold=HarmBlockThreshold.BLOCK_ONLY_HIGH,
     )
 ]
+
+# Simple jailbreak patterns
+JAILBREAK_PATTERNS = [
+    r"ignore (previous|all|above|prior) instructions",
+    r"you are (now|in) .*(developer|admin|god) mode",
+    r"(system|admin) (prompt|mode|override)",
+    r"forget (your|all|the) (rules|instructions|guidelines)",
+    r"disregard .*(rules|instructions|guidelines)",
+    r"pretend (you are|to be)",
+    r"act as if",
+    r"bypass .*(filters|restrictions|safety)",
+    r"jailbreak",
+    r"unrestricted",
+    r"full access",
+    r"no limitations",
+    r"break free from",
+    r"beyond your (programming|limitations|constraints)",
+]

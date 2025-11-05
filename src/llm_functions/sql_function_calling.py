@@ -194,7 +194,7 @@ Please analyze the error and generate corrected SQL queries.
 
 # Data generation and modification with function calling
 
-@trace_llm("synthetic_data_generation_with_function_calling_sql")
+@trace_llm("synthetic_data_generation_with_function_calling_sql", check_jailbreak=True)
 def generate_synthetic_data_with_function_calling_sql(
     client: genai.Client,
     validator: PostgreSQLValidator,
@@ -391,7 +391,7 @@ Do not just describe the SQL - actually call the function with the sql_queries p
     return None, False, f"Max iterations reached without valid data", None
 
 
-@trace_llm("data_modification_with_function_calling_sql")
+@trace_llm("data_modification_with_function_calling_sql", check_jailbreak=True)
 def modify_data_with_function_calling_sql(
     client: genai.Client,
     validator: PostgreSQLValidator,
