@@ -27,7 +27,7 @@ def plot_generation(
     sql_client: SQLClient
 ) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """
-    Generate and execute plotting code to create visualizations.
+    Generate  execute plotting code to create visualizations.
     
     This function:
     1. Generates SQL query to fetch data needed for the plot
@@ -139,7 +139,7 @@ Output ONLY the SQL query without any markdown formatting or explanations.
             )
         )
         
-        if response.candidates[0].finish_reason == FinishReason.SAFETY:
+        if response.cidates[0].finish_reason == FinishReason.SAFETY:
             logger.warning("Response blocked by safety settings")
             return None, False, "Response blocked by safety settings", None
         
@@ -192,7 +192,7 @@ User request: {user_query}
 Available data:
 {data_info}
 
-Generate Python code using Seaborn and Matplotlib to create the requested visualization.
+Generate Python code using Seaborn  Matplotlib to create the requested visualization.
 A DataFrame named 'df' is already available with the data shown above.
 """
     
