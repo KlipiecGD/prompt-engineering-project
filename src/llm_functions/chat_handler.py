@@ -92,7 +92,7 @@ IMPORTANT: After calling a tool, DO NOT provide additional text responses. The q
                 function_call = response.candidates[0].content.parts[0].function_call
                 function_name = function_call.name
                 
-                logger.info(f"📞 LLM calling function: {function_name}")
+                logger.info(f"LLM calling function: {function_name}")
                 
                 yield {
                     "type": "function_call",

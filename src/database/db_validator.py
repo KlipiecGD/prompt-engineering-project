@@ -432,7 +432,7 @@ class PostgreSQLValidator:
             # Commit will check all deferred constraints
             # If we got here, all modifications succeeded
             self.conn.commit()
-            logger.info(f"✅ Successfully modified {len(modified_tables)} table(s)")
+            logger.info(f"Successfully modified {len(modified_tables)} table(s)")
             return True, None, None
         
         except Exception as e:
@@ -541,7 +541,7 @@ class PostgreSQLValidator:
             
             # If we got here, all queries succeeded
             self.conn.commit()
-            logger.info(f"✅ Successfully executed {len(queries)} queries")
+            logger.info(f"Successfully executed {len(queries)} queries")
             return True, None, None
         
         except Exception as e:
@@ -648,7 +648,7 @@ class PostgreSQLValidator:
             
             # If we got here, all queries succeeded
             self.conn.commit()
-            logger.info(f"✅ Successfully executed {len(queries)} modification queries")
+            logger.info(f"Successfully executed {len(queries)} modification queries")
             return True, None, None
         
         except Exception as e:

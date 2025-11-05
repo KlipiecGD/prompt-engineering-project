@@ -26,7 +26,7 @@ def get_langfuse() -> Optional[Langfuse]:
     host = os.getenv("LANGFUSE_HOST")
     
     if not public_key or not secret_key:
-        print("⚠️ Langfuse credentials not found. Tracing disabled.")
+        print("Langfuse credentials not found. Tracing disabled.")
         return None
     
     try:
@@ -36,10 +36,10 @@ def get_langfuse() -> Optional[Langfuse]:
             host=host,
             timeout=20
         )
-        print("✅ Langfuse initialized successfully")
+        print("Langfuse initialized successfully")
         return _langfuse_client
     except Exception as e:
-        print(f"❌ Failed to initialize Langfuse: {e}")
+        print(f"Failed to initialize Langfuse: {e}")
         return None
 
 

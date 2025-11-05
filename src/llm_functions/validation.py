@@ -99,7 +99,7 @@ def generate_synthetic_data_with_validation(
             
             if is_valid:
                 # Success! Clean up and return
-                logger.info("✅ Data generated and validated successfully!")
+                logger.info("Data generated and validated successfully!")
                 validator.disconnect()
                 return generated_data, True, None, None
             
@@ -254,7 +254,7 @@ def modify_data_with_validation(
             )
             
             if is_valid:
-                logger.info("✅ Modification validated successfully!")
+                logger.info("Modification validated successfully!")
                 # Return complete data (current + modifications)
                 final_data = current_data.copy()
                 final_data.update(modified_tables)

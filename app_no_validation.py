@@ -219,7 +219,7 @@ elif st.session_state.page == "talk_to_data":
         with st.expander("View Schema", expanded=False):
             st.code(st.session_state.ddl_schema, language="sql")
     else:
-        st.warning("⚠️ No schema loaded. Please generate data first on the Data Generation page.")
+        st.warning("No schema loaded. Please generate data first on the Data Generation page.")
     
     st.markdown("---")
     

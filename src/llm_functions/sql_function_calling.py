@@ -250,7 +250,7 @@ Continue until execution succeeds.
     iterations = 0
     max_iterations = 10
     
-    logger.info("🔄 Starting SQL generation with function calling...")
+    logger.info("Starting SQL generation with function calling...")
     
     while iterations < max_iterations:
         iterations += 1
@@ -271,7 +271,7 @@ Continue until execution succeeds.
             
             # Handle malformed function calls
             if response.candidates[0].finish_reason == FinishReason.MALFORMED_FUNCTION_CALL:
-                logger.warning("⚠️ Malformed function call detected")
+                logger.warning("Malformed function call detected")
                 finish_message = response.candidates[0].finish_message
                 logger.debug(f"Finish message: {finish_message}")
                 
@@ -295,7 +295,7 @@ Please try again with the correct format.
             
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
-                logger.warning(f"⚠️ Empty or malformed response from LLM")
+                logger.warning(f"Empty or malformed response from LLM")
                 return None, False, "Empty response from LLM", None
             
             # Check if LLM wants to call a function
@@ -303,24 +303,24 @@ Please try again with the correct format.
             if hasattr(part, 'function_call') and part.function_call:
                 function_call = part.function_call
 
-                logger.info(f"📞 LLM calling: {function_call.name}")
+                logger.info(f"LLM calling: {function_call.name}")
 
                 if function_call.name == "execute_sql_queries":
                     sql_queries = function_call.args["sql_queries"]
-                    logger.info(f"📊 Executing SQL queries...")
+                    logger.info(f"Executing SQL queries...")
                     logger.debug(f"SQL: {sql_queries[:200]}...")
                     
                     # Call the actual execution function
                     function_response = execute_sql_queries(sql_queries, validator)
                     
                     if function_response["valid"]:
-                        logger.info("✅ SQL execution successful!")
+                        logger.info("SQL execution successful!")
                         # Fetch the generated data
                         generated_data = validator.fetch_all_data()
                         validator.disconnect()
                         return generated_data, True, None, None
                     else:
-                        logger.error(f"❌ SQL execution failed: {function_response['error_message']}")
+                        logger.error(f"SQL execution failed: {function_response['error_message']}")
 
                         # Create error feedback
                         error_feedback = create_sql_error_feedback(function_response, sql_queries)
@@ -359,9 +359,9 @@ Please try again with the correct format.
                 # LLM provided text response without function call
                 if hasattr(part, 'text') and part.text:
                     response_text = part.text
-                    logger.info(f"💬 LLM response (no function call): {response_text[:200]}...")
+                    logger.info(f"LLM response (no function call): {response_text[:200]}...")
                     if "I can only help with generating synthetic data based on the provided DDL schema." in response_text:
-                        logger.info("ℹ️ LLM indicated inability to assist further.")
+                        logger.info("LLM indicated inability to assist further.")
                         validator.disconnect()
                         return None, False, "User message is invalid.", None
                     
@@ -374,19 +374,19 @@ Do not just describe the SQL - actually call the function with the sql_queries p
                     messages.append(Content(role="user", parts=[Part(text=reminder)]))
                     continue
                 else:
-                    logger.error(f"⚠️ Unexpected response part structure: {part}")
+                    logger.error(f"Unexpected response part structure: {part}")
                     validator.disconnect()
                     return None, False, "Unexpected response structure from LLM", None
         
         except Exception as e:
-            logger.error(f"❌ Error in iteration {iterations}: {e}")
+            logger.error(f"Error in iteration {iterations}: {e}")
             validator.disconnect()
             return None, False, f"Function calling error: {str(e)}", {
                 'error_type': 'FunctionCallingError',
                 'error': str(e)
             }
     
-    logger.error(f"⚠️ Max iterations ({max_iterations}) reached")
+    logger.error(f"Max iterations ({max_iterations}) reached")
     validator.disconnect()
     return None, False, f"Max iterations reached without valid data", None
 
@@ -447,7 +447,7 @@ Continue until execution succeeds.
     iterations = 0
     max_iterations = 10
 
-    logger.info("🔄 Starting SQL modification with function calling...")
+    logger.info("Starting SQL modification with function calling...")
 
     while iterations < max_iterations:
         iterations += 1
@@ -468,7 +468,7 @@ Continue until execution succeeds.
             
             # Handle malformed function calls
             if response.candidates[0].finish_reason == FinishReason.MALFORMED_FUNCTION_CALL:
-                logger.warning("⚠️ Malformed function call detected")
+                logger.warning("Malformed function call detected")
                 finish_message = response.candidates[0].finish_message
                 logger.debug(f"Finish message: {finish_message}")
                 
@@ -492,7 +492,7 @@ Please try again with the correct format.
             
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
-                logger.info(f"⚠️ Empty or malformed response from LLM")
+                logger.info(f"Empty or malformed response from LLM")
                 logger.debug(f"Response content: {response}")
                 return None, False, "Empty response from LLM", None
             
@@ -501,23 +501,23 @@ Please try again with the correct format.
             if hasattr(part, 'function_call') and part.function_call:
                 function_call = part.function_call
 
-                logger.info(f"📞 LLM calling: {function_call.name}")
+                logger.info(f"LLM calling: {function_call.name}")
 
                 if function_call.name == "execute_modification_queries":
                     sql_queries = function_call.args["sql_queries"]
-                    logger.info(f"📊 Executing SQL modification queries...")
+                    logger.info(f"Executing SQL modification queries...")
                     logger.debug(f"SQL: {sql_queries[:200]}...")
 
                     # Call the actual execution function
                     function_response = execute_modification_queries(sql_queries, validator, current_data)
                     
                     if function_response["valid"]:
-                        logger.info("✅ Modification successful!")
+                        logger.info("Modification successful!")
                         # Fetch the updated data
                         final_data = validator.fetch_all_data()
                         return final_data, True, None, None
                     else:
-                        logger.error(f"❌ Modification failed: {function_response['error_message']}")
+                        logger.error(f"Modification failed: {function_response['error_message']}")
                         
                         # Create error feedback
                         error_feedback = create_modification_sql_error_feedback(function_response, sql_queries, current_data)
@@ -547,9 +547,9 @@ Please try again with the correct format.
                 # LLM provided text response without function call
                 if hasattr(part, 'text') and part.text:
                     response_text = part.text
-                    logger.info(f"💬 LLM response (no function call): {response_text[:200]}...")
+                    logger.info(f"LLM response (no function call): {response_text[:200]}...")
                     if "I can only help with generating synthetic data based on the provided DDL schema." in response_text:
-                        logger.info("ℹ️ LLM indicated inability to assist further.")
+                        logger.info("LLM indicated inability to assist further.")
                         return None, False, "User message is invalid.", None
                     
                     # Prompt LLM to call the function
@@ -562,15 +562,15 @@ Do not just describe the SQL - actually call the function with the sql_queries p
                     continue
                     
                 else:
-                    logger.error(f"⚠️ Unexpected response part structure: {part}")
+                    logger.error(f"Unexpected response part structure: {part}")
                     return None, False, "Unexpected response structure from LLM", None
         
         except Exception as e:
-            logger.error(f"❌ Error in iteration {iterations}: {e}")
+            logger.error(f"Error in iteration {iterations}: {e}")
             return None, False, f"Function calling error: {str(e)}", {
                 'error_type': 'FunctionCallingError',
                 'error': str(e)
             }
     
-    logger.error(f"⚠️ Max iterations ({max_iterations}) reached")
+    logger.error(f"Max iterations ({max_iterations}) reached")
     return None, False, f"Max iterations reached without valid modifications", None

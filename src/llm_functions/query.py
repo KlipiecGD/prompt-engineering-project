@@ -68,11 +68,11 @@ def sql_generation(
         
         if error is None:
             # Success!
-            logger.info(f"✅ SQL executed successfully on attempt {attempt}")
+            logger.info(f"SQL executed successfully on attempt {attempt}")
             return sql_query, result_df, None
         else:
             # Error occurred, will retry with error feedback
-            logger.error(f"❌ SQL execution failed: {error}")
+            logger.error(f"SQL execution failed: {error}")
     
     # Max retries reached without success
     logger.error(f"Failed to generate valid SQL after {max_retries} attempts")

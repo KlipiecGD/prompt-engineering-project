@@ -148,7 +148,7 @@ if st.session_state.page == "data_generation":
                 st.session_state.generated_data = generated_data
                 st.success(f"✅ Generated {len(generated_data)} tables! Data passed PostgreSQL validation.")
             elif generated_data and not is_valid:
-                st.warning(f"⚠️ Data generated but failed validation after LLM attempts.")
+                st.warning(f"Data generated but failed validation after LLM attempts.")
                 st.error(f"Last Error: {error_message}")
                 st.markdown("---")
                 st.markdown("**Detailed Validation Error:**")
@@ -273,7 +273,7 @@ elif st.session_state.page == "talk_to_data":
         with st.expander("View Schema", expanded=False):
             st.code(st.session_state.ddl_schema, language="sql")
     else:
-        st.warning("⚠️ No schema loaded. Please generate data first on the Data Generation page.")
+        st.warning("No schema loaded. Please generate data first on the Data Generation page.")
     
     st.markdown("---")
     

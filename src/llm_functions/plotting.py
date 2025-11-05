@@ -92,7 +92,7 @@ def plot_generation(
         if plot_path is None:
             return None, plot_code, "Failed to execute plotting code"
         
-        logger.info(f"✅ Plot saved to: {plot_path}")
+        logger.info(f"Plot saved to: {plot_path}")
         return plot_path, plot_code, None
     
     except Exception as e:
