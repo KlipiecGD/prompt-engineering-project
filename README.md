@@ -85,69 +85,120 @@ project-root/
 ├── .env                               # Environment variables (not in repo)
 ├── .gitignore                         # Git ignore file
 ├── requirements.txt                   # Python dependencies
+├── Dockerfile                         # Docker configuration
+├── docker-compose.yml                 # Docker Compose configuration
+├── .dockerignore                      # Docker ignore file
 └── README.md                          # Project documentation
 ```
 
 ## 🚀 Setup
 
-### Prerequisites
+### 🧩 Option 1 — Run with Docker 
 
-- Python 3.12+
-- PostgreSQL database
-- Google Cloud Platform account with Vertex AI enabled
-- Langfuse account (optional, for observability)
+#### Prerequisites
+- Docker Desktop installed and running
+- Local PostgreSQL instance running and accessible
+- Google Cloud SDK authenticated (`gcloud auth application-default login`)
 
-### Installation
+#### Steps
 
 1. **Clone the repository**
+   ```bash
+   git clone <repository-url>
+   cd <project-directory>
+    ```
+
+2. **Create a `.env` file** in the project root:
+
+   ```env
+   POSTGRES_HOST=host.docker.internal
+   POSTGRES_PORT=5432
+   POSTGRES_DB=your_database
+   POSTGRES_USER=your_user
+   POSTGRES_PASSWORD=your_password
+
+   GCP_PROJECT_ID=your-gcp-project-id
+   GCP_LOCATION=us-central1
+
+   LANGFUSE_PUBLIC_KEY=your_public_key
+   LANGFUSE_SECRET_KEY=your_secret_key
+   LANGFUSE_HOST=https://cloud.langfuse.com
+   ```
+
+3. **Build the image**
+
+   ```bash
+   docker compose build
+   ```
+
+4. **Run the container**
+
+   ```bash
+   docker compose up
+   ```
+
+5. **Access the app**
+   [http://localhost:8501](http://localhost:8501)
+
+---
+
+### ⚙️ Option 2 — Run Locally (Without Docker)
+
+#### Prerequisites
+
+* Python 3.12+
+* PostgreSQL database
+* Google Cloud Platform account with Vertex AI enabled
+* Langfuse account (optional, for observability)
+
+#### Steps
+
+1. **Clone the repository**
+
    ```bash
    git clone <repository-url>
    cd <project-directory>
    ```
 
 2. **Install dependencies**
+
    ```bash
    pip install -r requirements.txt
    ```
 
-3. **Configure environment variables**
-   
-   Create a `.env` file in the project root:
+3. **Create a `.env` file**
 
    ```env
-   # PostgreSQL Configuration
    POSTGRES_HOST=localhost
    POSTGRES_PORT=5432
    POSTGRES_DB=your_database
    POSTGRES_USER=your_user
    POSTGRES_PASSWORD=your_password
 
-   # GCP Configuration
    GCP_PROJECT_ID=your-gcp-project-id
    GCP_LOCATION=us-central1
 
-   # Langfuse Configuration (optional)
    LANGFUSE_PUBLIC_KEY=your_public_key
    LANGFUSE_SECRET_KEY=your_secret_key
    LANGFUSE_HOST=https://cloud.langfuse.com
    ```
 
-4. **Set up GCP Authentication**
+4. **Authenticate GCP**
+
    ```bash
    gcloud auth application-default login
    ```
 
-5. **Initialize PostgreSQL database**
-   
-   Ensure your PostgreSQL instance is running and accessible with the credentials provided in `.env`.
+5. **Ensure PostgreSQL is running**
 
-### Running the Application
+6. **Run the application**
 
-```bash
-streamlit run ui/app.py
-```
+   ```bash
+   streamlit run ui/app.py
+   ```
 
-The application will open in your browser at `http://localhost:8501`.
+Access at [http://localhost:8501](http://localhost:8501)
+
 
 ## 📖 Usage
 

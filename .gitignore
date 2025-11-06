@@ -29,6 +29,7 @@ ENV/
 # Generated files
 generated_plots/
 
-# Other directories
+# Other directories/files
 ddl_schemas/
 learning/
+Notes.md

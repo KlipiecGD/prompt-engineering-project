@@ -42,3 +42,8 @@ generated_plots/*.png
 docs/
 *.md
 !README.md
+
+# Other directories/files
+ddl_schemas/
+learning/
+Notes.md

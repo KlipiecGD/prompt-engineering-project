@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   app:
     build: .
@@ -9,6 +7,8 @@ services:
     env_file:
       - .env
     volumes:
+      # GCP credentials (user will create this)
+      - ~/.config/gcloud:/root/.config/gcloud:ro
       # Mount .env file (user will create this)
       - ./.env:/app/.env
       # Mount generated plots directory (persist plots)
