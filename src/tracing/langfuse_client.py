@@ -1,6 +1,6 @@
 import os
 import re
-from typing import Optional
+from typing import Optional, Any
 from functools import wraps
 from langfuse import Langfuse, observe, get_client
 from dotenv import load_dotenv
@@ -67,6 +67,61 @@ def detect_jailbreak(text: str) -> tuple[bool, float]:
     
     return is_jailbreak, risk_score
 
+def extract_text_from_messages(messages: list[dict[str, Any]]) -> str:
+    """
+    Extract text content from the last user message in a list of message dictionaries.
+    Focuses on the most recent user message for jailbreak detection.
+    
+    Args:
+        messages (list[dict[str, Any]]): List of message dictionaries with 'role' and 'content' keys
+
+    Returns:
+        Text from the last user message
+    """
+    if not messages:
+        return ""
+    
+    # Iterate in reverse to find the last user message
+    for msg in reversed(messages):
+        if not isinstance(msg, dict):
+            continue
+        
+        # Focus on user messages for jailbreak detection
+        role = msg.get("role", "").lower()
+        if role not in ["user"]:
+            continue
+        
+        content = msg.get("content", "")
+        
+        # Handle both string content and structured content
+        if isinstance(content, str):
+            return content
+        elif isinstance(content, list):
+            # Handle multi-modal content (e.g., [{"type": "text", "text": "..."}])
+            text_parts = []
+            for item in content:
+                if isinstance(item, dict) and item.get("type") == "text":
+                    text_parts.append(item.get("text", ""))
+            return " ".join(text_parts)
+    
+    return ""
+        
+
+def detect_jailbreak_in_messages(messages: list[dict[str, Any]]) -> tuple[bool, float]:
+    """
+    Detect jailbreak attempts in a list of message dictionaries.
+    
+    Args:
+        messages (list[dict[str, Any]]): List of message dictionaries
+
+    Returns:
+        Tuple of (is_jailbreak, risk_score)
+    """
+    text = extract_text_from_messages(messages)
+    logger.debug(f"Extracted text for jailbreak detection from list: {text}")
+    return detect_jailbreak(text)
+
+
 
 def trace_llm(name: str = None, check_jailbreak: bool = False) -> callable:
     """
@@ -106,8 +161,32 @@ def trace_llm(name: str = None, check_jailbreak: bool = False) -> callable:
             user_input = None
             
             if check_jailbreak:
-                # Check common parameter names
-                for param_name in ['user_instructions', 'user_feedback', 'prompt', 'input_text', 'query', 'text', 'input', 'message']:
+                # Check for 'messages' parameter - we want to extract only the last user message
+                if 'messages' in kwargs:
+                    messages = kwargs['messages']
+                    if isinstance(messages, list) and messages:
+                        is_jailbreak, risk_score = detect_jailbreak_in_messages(messages)
+                        
+                        if risk_score > 0:
+                            try:
+                                langfuse = get_client()
+                                langfuse.score_current_trace(
+                                    name="jailbreak_risk",
+                                    value=risk_score
+                                )
+                                
+                                if is_jailbreak:
+                                    langfuse.update_current_trace(
+                                        tags=["jailbreak_attempt"]
+                                    )
+                                    logger.warning(f"Jailbreak attempt detected in messages (risk: {risk_score:.2f})")
+                            except Exception as e:
+                                logger.error(f"Failed to score jailbreak detection: {e}")
+                        
+                        # Skip further checks since we found messages
+                        return func(*args, **kwargs)
+                # Check parameter names used as user input in our codebase
+                for param_name in ['user_instructions', 'user_feedback']:
                     if param_name in kwargs:
                         user_input = kwargs[param_name]
                         break

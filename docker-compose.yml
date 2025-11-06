@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    container_name: data-assistant
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    volumes:
+      # Mount .env file (user will create this)
+      - ./.env:/app/.env
+      # Mount generated plots directory (persist plots)
+      - ./generated_plots:/app/generated_plots
+    restart: unless-stopped
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge

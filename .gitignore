@@ -1,7 +1,34 @@
-.env
-*.pyc
+# Python
 __pycache__/
-.ipynb_checkpoints/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
 venv/
 env/
-.env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Environment variables
+.env
+
+# Logs
+*.log
+
+# Generated files
+generated_plots/
+
+# Other directories
+ddl_schemas/
+learning/
