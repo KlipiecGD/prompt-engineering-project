@@ -132,7 +132,7 @@ if st.session_state.page == "data_generation":
                     validator=db_validator, 
                     ddl_schema=st.session_state.ddl_schema,
                     user_instructions=prompt_input,
-                    num_rows=config.generation['num_rows'],
+                    num_rows=config.generation['default_num_rows'],
                     temperature=temperature,
                     max_tokens=max_tokens,
                     max_retries=config.generation['max_retries'] 

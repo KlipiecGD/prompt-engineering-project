@@ -1,0 +1,59 @@
+{
+  "schema_name": "library",
+  "tables": [
+    {
+      "table_name": "Authors",
+      "columns": "author_id (SERIAL PRIMARY KEY, Author's unique identifier), first_name (VARCHAR(100) NOT NULL, Author's first name), last_name (VARCHAR(100) NOT NULL, Author's last name), birth_date (DATE, Author's date of birth), death_date (DATE, Author's date of death), nationality (VARCHAR(100), Author's country of origin), biography (TEXT, Biographical information about the author)",
+      "description": "Stores information about book authors including biographical details and nationality",
+      "table_ddl": "CREATE TABLE Authors (\n    author_id SERIAL PRIMARY KEY,\n    first_name VARCHAR(100) NOT NULL,\n    last_name VARCHAR(100) NOT NULL,\n    birth_date DATE,\n    death_date DATE,\n    nationality VARCHAR(100),\n    biography TEXT\n);"
+    },
+    {
+      "table_name": "Publishers",
+      "columns": "publisher_id (SERIAL PRIMARY KEY, Publisher's unique identifier), name (VARCHAR(255) NOT NULL, Publisher company name), address (VARCHAR(255), Street address), city (VARCHAR(100), City), state (VARCHAR(50), State or province), zip_code (VARCHAR(10), Postal code), country (VARCHAR(100), Country), contact_email (VARCHAR(255), Email address), contact_phone (VARCHAR(20), Phone number)",
+      "description": "Stores publishing company information including contact details and location",
+      "table_ddl": "CREATE TABLE Publishers (\n    publisher_id SERIAL PRIMARY KEY,\n    name VARCHAR(255) NOT NULL,\n    address VARCHAR(255),\n    city VARCHAR(100),\n    state VARCHAR(50),\n    zip_code VARCHAR(10),\n    country VARCHAR(100),\n    contact_email VARCHAR(255),\n    contact_phone VARCHAR(20)\n);"
+    },
+    {
+      "table_name": "Books",
+      "columns": "book_id (SERIAL PRIMARY KEY, Book's unique identifier), title (VARCHAR(255) NOT NULL, Book title), author_id (INT NOT NULL, Foreign key to Authors table), publisher_id (INT NOT NULL, Foreign key to Publishers table), isbn (VARCHAR(20) UNIQUE NOT NULL, International Standard Book Number), publication_date (DATE, Date of publication), genre (VARCHAR(100), Book genre or category), edition (VARCHAR(50), Edition information), number_of_pages (INT, Total page count), language (VARCHAR(50), Language of the book), format (book_format_enum, Physical format of the book)",
+      "description": "Central catalog of all books with publication details, ISBN, genre, and links to authors and publishers",
+      "table_ddl": "CREATE TABLE Books (\n    book_id SERIAL PRIMARY KEY,\n    title VARCHAR(255) NOT NULL,\n    author_id INT NOT NULL REFERENCES Authors(author_id) ON DELETE CASCADE,\n    publisher_id INT NOT NULL REFERENCES Publishers(publisher_id) ON DELETE CASCADE,\n    isbn VARCHAR(20) UNIQUE NOT NULL,\n    publication_date DATE,\n    genre VARCHAR(100),\n    edition VARCHAR(50),\n    number_of_pages INT,\n    language VARCHAR(50),\n    format book_format_enum\n);"
+    },
+    {
+      "table_name": "Library_Branches",
+      "columns": "branch_id (SERIAL PRIMARY KEY, Branch's unique identifier), name (VARCHAR(255) NOT NULL, Branch name), address (VARCHAR(255) NOT NULL, Street address), city (VARCHAR(100) NOT NULL, City), state (VARCHAR(50) NOT NULL, State or province), zip_code (VARCHAR(10), Postal code), phone_number (VARCHAR(20), Branch phone number), manager_id (INT, Foreign key to Employees table), opening_hours (VARCHAR(255), Operating hours)",
+      "description": "Stores information about different library branch locations including addresses and managers",
+      "table_ddl": "CREATE TABLE Library_Branches (\n    branch_id SERIAL PRIMARY KEY,\n    name VARCHAR(255) NOT NULL,\n    address VARCHAR(255) NOT NULL,\n    city VARCHAR(100) NOT NULL,\n    state VARCHAR(50) NOT NULL,\n    zip_code VARCHAR(10),\n    phone_number VARCHAR(20),\n    manager_id INT,\n    opening_hours VARCHAR(255)\n);"
+    },
+    {
+      "table_name": "Library_Members",
+      "columns": "member_id (SERIAL PRIMARY KEY, Member's unique identifier), first_name (VARCHAR(100) NOT NULL, Member's first name), last_name (VARCHAR(100) NOT NULL, Member's last name), date_of_birth (DATE, Member's date of birth), gender (gender_enum, Member's gender), address (VARCHAR(255), Street address), city (VARCHAR(100), City), state (VARCHAR(50), State or province), zip_code (VARCHAR(10), Postal code), email (VARCHAR(255) UNIQUE NOT NULL, Email address), phone_number (VARCHAR(20), Phone number), join_date (DATE NOT NULL, Date of membership registration), membership_type (membership_type_enum, Type of membership), account_status (account_status_enum, Current status of the account)",
+      "description": "Stores library member information including contact details, membership type, and account status",
+      "table_ddl": "CREATE TABLE Library_Members (\n    member_id SERIAL PRIMARY KEY,\n    first_name VARCHAR(100) NOT NULL,\n    last_name VARCHAR(100) NOT NULL,\n    date_of_birth DATE,\n    gender gender_enum,\n    address VARCHAR(255),\n    city VARCHAR(100),\n    state VARCHAR(50),\n    zip_code VARCHAR(10),\n    email VARCHAR(255) UNIQUE NOT NULL,\n    phone_number VARCHAR(20),\n    join_date DATE NOT NULL,\n    membership_type membership_type_enum,\n    account_status account_status_enum DEFAULT 'Active'\n);"
+    },
+    {
+      "table_name": "Book_Inventory",
+      "columns": "inventory_id (SERIAL PRIMARY KEY, Inventory record's unique identifier), book_id (INT NOT NULL, Foreign key to Books table), branch_id (INT NOT NULL, Foreign key to Library_Branches table), quantity (INT NOT NULL, Total number of copies), available_quantity (INT NOT NULL, Number of copies available for loan), condition (book_condition_enum, Physical condition of the book)",
+      "description": "Tracks physical book copies available at each library branch including quantity and condition",
+      "table_ddl": "CREATE TABLE Book_Inventory (\n    inventory_id SERIAL PRIMARY KEY,\n    book_id INT NOT NULL REFERENCES Books(book_id) ON DELETE CASCADE,\n    branch_id INT NOT NULL REFERENCES Library_Branches(branch_id) ON DELETE CASCADE,\n    quantity INT NOT NULL,\n    available_quantity INT NOT NULL,\n    condition book_condition_enum\n);"
+    },
+    {
+      "table_name": "Book_Loans",
+      "columns": "loan_id (SERIAL PRIMARY KEY, Loan transaction's unique identifier), member_id (INT NOT NULL, Foreign key to Library_Members table), inventory_id (INT NOT NULL, Foreign key to Book_Inventory table), loan_date (TIMESTAMP NOT NULL, Date and time when book was checked out), due_date (DATE NOT NULL, Date when book should be returned), return_date (TIMESTAMP, Actual date and time of return), loan_status (loan_status_enum, Current status of the loan), fine_amount (NUMERIC(10,2), Fine amount for late returns)",
+      "description": "Tracks book checkout transactions, due dates, returns, and fines for overdue books",
+      "table_ddl": "CREATE TABLE Book_Loans (\n    loan_id SERIAL PRIMARY KEY,\n    member_id INT NOT NULL REFERENCES Library_Members(member_id) ON DELETE CASCADE,\n    inventory_id INT NOT NULL REFERENCES Book_Inventory(inventory_id) ON DELETE CASCADE,\n    loan_date TIMESTAMP NOT NULL,\n    due_date DATE NOT NULL,\n    return_date TIMESTAMP,\n    loan_status loan_status_enum DEFAULT 'Checked Out',\n    fine_amount NUMERIC(10, 2) DEFAULT 0\n);"
+    },
+    {
+      "table_name": "Departments",
+      "columns": "department_id (SERIAL PRIMARY KEY, Department's unique identifier), name (VARCHAR(100), Department name), location (VARCHAR(255), Department location), manager_id (INT, Foreign key to Employees table)",
+      "description": "Stores library organizational departments and their managers",
+      "table_ddl": "CREATE TABLE Departments (\n    department_id SERIAL PRIMARY KEY,\n    name VARCHAR(100),\n    location VARCHAR(255),\n    manager_id INT\n);"
+    },
+    {
+      "table_name": "Employees",
+      "columns": "employee_id (SERIAL PRIMARY KEY, Employee's unique identifier), first_name (VARCHAR(100) NOT NULL, Employee's first name), last_name (VARCHAR(100) NOT NULL, Employee's last name), job_title (VARCHAR(100), Employee's job title), department_id (INT, Foreign key to Departments table), branch_id (INT, Foreign key to Library_Branches table), email (VARCHAR(255), Employee email address), phone_number (VARCHAR(20), Employee phone number), hire_date (DATE, Date of employment start)",
+      "description": "Stores information about library staff including job title, department, and branch assignment",
+      "table_ddl": "CREATE TABLE Employees (\n    employee_id SERIAL PRIMARY KEY,\n    first_name VARCHAR(100) NOT NULL,\n    last_name VARCHAR(100) NOT NULL,\n    job_title VARCHAR(100),\n    department_id INT REFERENCES Departments(department_id) ON DELETE SET NULL,\n    branch_id INT REFERENCES Library_Branches(branch_id) ON DELETE SET NULL,\n    email VARCHAR(255),\n    phone_number VARCHAR(20),\n    hire_date DATE\n);"
+    }
+  ]
+}

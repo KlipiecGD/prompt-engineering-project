@@ -434,5 +434,190 @@ class PromptLoader:
         """
         return self.get_feedback_message('sql_execution_reminder')
     
+    # ========================================================================
+    # FUNCTION CALLING PROMPTS
+    # ========================================================================
+    
+    def get_function_calling_generation_instruction(self) -> str:
+        """
+        Get the function calling instruction for data generation.
+        Returns:
+            str: Function calling generation instruction
+        """
+        return self._prompts['function_calling']['generation_instruction']
+    
+    def get_function_calling_modification_instruction(self) -> str:
+        """
+        Get the function calling instruction for data modification.
+        Returns:
+            str: Function calling modification instruction
+        """
+        return self._prompts['function_calling']['modification_instruction']
+    
+    def get_malformed_function_call_json_feedback(self) -> str:
+        """
+        Get the malformed function call feedback for JSON validation.
+        Returns:
+            str: Malformed function call JSON feedback
+        """
+        return self.get_feedback_message('malformed_function_call_json')
+    
+    def get_malformed_function_call_modification_feedback(self) -> str:
+        """
+        Get the malformed function call feedback for modification validation.
+        Returns:
+            str: Malformed function call modification feedback
+        """
+        return self.get_feedback_message('malformed_function_call_modification')
+    
+    def get_validation_reminder_feedback(self) -> str:
+        """
+        Get the validation reminder feedback.
+        Returns:
+            str: Validation reminder feedback
+        """
+        return self.get_feedback_message('validation_reminder')
+    
+    def get_modification_validation_reminder_feedback(self) -> str:
+        """
+        Get the modification validation reminder feedback.
+        Returns:
+            str: Modification validation reminder feedback
+        """
+        return self.get_feedback_message('modification_validation_reminder')
+    
+    def get_function_calling_validation_error_feedback(
+        self,
+        error_message: str,
+        error_details: dict,
+        generated_data: dict
+    ) -> str:
+        """
+        Get error feedback for function calling validation failures.
+        
+        Args:
+            error_message (str): High-level error message
+            error_details (dict): Detailed error information
+            generated_data (dict): The data that caused the error
+            
+        Returns:
+            str: Formatted error feedback
+        """
+        return self._prompts['function_calling']['error_feedback']['validation'].format(
+            error_message=error_message,
+            table=error_details.get('table', 'Unknown'),
+            row_index=error_details.get('row_index', 'Unknown'),
+            error_type=error_details.get('error_type', 'Unknown'),
+            pg_error=error_details.get('error', 'Unknown'),
+            row_data=json.dumps(error_details.get('row_data', {}), indent=2),
+            generated_data=json.dumps(generated_data, indent=2)
+        )
+    
+    def get_function_calling_modification_error_feedback(
+        self,
+        error_message: str,
+        error_details: dict,
+        modified_tables: dict,
+        current_data: dict
+    ) -> str:
+        """
+        Get error feedback for function calling modification validation failures.
+        
+        Args:
+            error_message (str): High-level error message
+            error_details (dict): Detailed error information
+            modified_tables (dict): The modified tables that caused the error
+            current_data (dict): Current database state
+            
+        Returns:
+            str: Formatted error feedback
+        """
+        return self._prompts['function_calling']['error_feedback']['modification_validation'].format(
+            error_message=error_message,
+            table=error_details.get('table', 'Unknown'),
+            row_index=error_details.get('row_index', 'Unknown'),
+            error_type=error_details.get('error_type', 'Unknown'),
+            pg_error=error_details.get('error', 'Unknown'),
+            row_data=json.dumps(error_details.get('row_data', {}), indent=2),
+            current_data=json.dumps(current_data, indent=2),
+            modified_tables=json.dumps(modified_tables, indent=2)
+        )
+    
+    # ========================================================================
+    # VALIDATION LOOP PROMPTS
+    # ========================================================================
+    
+    def get_validation_generation_error_feedback(
+        self,
+        error_message: str,
+        error_details: dict,
+        generated_data: dict
+    ) -> str:
+        """
+        Get error feedback for validation loop generation failures.
+        
+        Args:
+            error_message (str): High-level error message
+            error_details (dict): Detailed error information
+            generated_data (dict): The data that caused the error
+            
+        Returns:
+            str: Formatted error feedback
+        """
+        return self._prompts['validation']['error_feedback']['generation'].format(
+            error_message=error_message,
+            table=error_details.get('table', 'Unknown'),
+            row_index=error_details.get('row_index', 'Unknown'),
+            error_type=error_details.get('error_type', 'Unknown'),
+            error=error_details.get('error', 'Unknown'),
+            row_data=json.dumps(error_details.get('row_data', {}), indent=2),
+            generated_data=json.dumps(generated_data, indent=2)
+        )
+    
+    def get_validation_modification_error_feedback(
+        self,
+        error_message: str,
+        error_details: dict,
+        modified_tables: dict,
+        current_data: dict
+    ) -> str:
+        """
+        Get error feedback for validation loop modification failures.
+        
+        Args:
+            error_message (str): High-level error message
+            error_details (dict): Detailed error information
+            modified_tables (dict): The modified tables that caused the error
+            current_data (dict): Current database state
+            
+        Returns:
+            str: Formatted error feedback
+        """
+        return self._prompts['validation']['error_feedback']['modification'].format(
+            error_message=error_message,
+            table=error_details.get('table', 'Unknown'),
+            row_index=error_details.get('row_index', 'Unknown'),
+            error_type=error_details.get('error_type', 'Unknown'),
+            error=error_details.get('error', 'Unknown'),
+            row_data=json.dumps(error_details.get('row_data', {}), indent=2),
+            current_data=json.dumps(current_data, indent=2),
+            modified_tables=json.dumps(modified_tables, indent=2)
+        )
+    
+    def get_validation_json_decode_error_feedback(self, error: str) -> str:
+        """
+        Get error feedback for JSON decode errors.
+        
+        Args:
+            error (str): JSON decode error message
+            
+        Returns:
+            str: Formatted error feedback
+        """
+        return self._prompts['validation']['error_feedback']['json_decode'].format(
+            error=error
+        )
+    
 # Global instance for easy access
 prompt_loader = PromptLoader()
+    

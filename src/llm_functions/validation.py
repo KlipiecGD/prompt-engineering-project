@@ -6,12 +6,12 @@ from typing import Optional
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
 from src.tracing.langfuse_client import trace_llm
-from src.prompts.generation_prompts import SYSTEM_PROMPT, create_generation_prompt, create_modification_prompt
+from src.prompts.prompt_loader import prompt_loader
 from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
 
 
-@trace_llm(name="generate_synthetic_data_with_validation")
+@trace_llm(name="generate_synthetic_data_with_validation", check_jailbreak=True)
 def generate_synthetic_data_with_validation(
     client: genai.Client,
     validator: PostgreSQLValidator,
@@ -60,8 +60,8 @@ def generate_synthetic_data_with_validation(
         return None, False, f"Failed to create DDL schema for validation: {schema_error}", None
 
     # Initial prompt content
-    initial_prompt = create_generation_prompt(ddl_schema, user_instructions, num_rows)
-    
+    initial_prompt = prompt_loader.get_data_generation_prompt(ddl_schema, user_instructions, num_rows)
+
     generated_data = None
     last_error_message = None
     last_error_details = None
@@ -83,7 +83,7 @@ def generate_synthetic_data_with_validation(
                     top_p=config.generation['top_p'],
                     top_k=config.generation['top_k'],
                     response_mime_type="application/json",
-                    system_instruction=SYSTEM_PROMPT,
+                    system_instruction=prompt_loader.get_data_generation_system_prompt(),
                     safety_settings=SAFETY_SETTINGS
                 )
             )
@@ -115,30 +115,12 @@ def generate_synthetic_data_with_validation(
                 validator.disconnect()
                 return generated_data, False, last_error_message, last_error_details
             
-            # Prepare feedback prompt for next iteration
-            error_feedback = f"""
-The previous data generation failed validation with the following error:
-
-Error: {error_message}
-
-Details:
-- Table: {error_details.get('table', 'Unknown')}
-- Row Index: {error_details.get('row_index', 'Unknown')}
-- Error Type: {error_details.get('error_type', 'Unknown')}
-- Error Details: {error_details.get('error', 'Unknown')}
-
-Problematic Row Data:
-{json.dumps(error_details.get('row_data', {}), indent=2)}
-
-Please regenerate the data, fixing this specific error. Pay special attention to:
-1. Data type correctness
-2. Constraint violations (UNIQUE, NOT NULL, CHECK, FOREIGN KEY)
-3. Referential integrity (ensure foreign keys reference existing primary keys)
-4. Value ranges and formats
-
-Generated data that caused the error:
-{json.dumps(generated_data, indent=2)}
-"""
+            # Prepare feedback prompt for next iteration using prompt loader
+            error_feedback = prompt_loader.get_validation_generation_error_feedback(
+                error_message=error_message,
+                error_details=error_details,
+                generated_data=generated_data
+            )
             
             # Update prompt with error feedback for next iteration
             current_prompt = initial_prompt + "\n\n" + error_feedback
@@ -156,8 +138,9 @@ Generated data that caused the error:
                 validator.disconnect()
                 return None, False, last_error_message, last_error_details
             
-            # For JSON errors, add specific feedback
-            current_prompt = initial_prompt + f"\n\nPrevious attempt failed to generate valid JSON. Error: {str(e)}\nPlease ensure the output is valid JSON format."
+            # For JSON errors, add specific feedback using prompt loader
+            json_error_feedback = prompt_loader.get_validation_json_decode_error_feedback(str(e))
+            current_prompt = initial_prompt + "\n\n" + json_error_feedback
             continue
             
         except Exception as e:
@@ -178,7 +161,7 @@ Generated data that caused the error:
     return generated_data, False, last_error_message, last_error_details
 
 
-@trace_llm(name="modify_data_with_validation")
+@trace_llm(name="modify_data_with_validation", check_jailbreak=True)
 def modify_data_with_validation(
     client: genai.Client,
     validator: PostgreSQLValidator,
@@ -215,7 +198,7 @@ def modify_data_with_validation(
 
     logger.info(f"Fetched current data from DB: {list(current_data.keys())}")
 
-    initial_prompt = create_modification_prompt(current_data, ddl_schema, user_feedback)
+    initial_prompt = prompt_loader.get_data_modification_prompt(all_tables_data=current_data, ddl_schema=ddl_schema, user_feedback=user_feedback)
     current_prompt = initial_prompt
     
     last_error_message = None
@@ -236,7 +219,7 @@ def modify_data_with_validation(
                     top_p=config.generation['top_p'],
                     top_k=config.generation['top_k'],
                     response_mime_type="application/json",
-                    system_instruction=SYSTEM_PROMPT,
+                    system_instruction=prompt_loader.get_data_generation_system_prompt(),
                     safety_settings=SAFETY_SETTINGS
                 )
             )
@@ -269,30 +252,13 @@ def modify_data_with_validation(
             if attempt == max_retries - 1:
                 return None, False, last_error_message, last_error_details
             
-            # Prepare feedback for next attempt
-            error_feedback = f"""
-Your previous modification failed validation with the following error:
-
-Error: {error_message}
-
-Error Details:
-- Table: {error_details.get('table', 'Unknown')}
-- Row Index: {error_details.get('row_index', 'Unknown')}
-- Error Type: {error_details.get('error_type', 'Unknown')}
-- Database Error: {error_details.get('error', 'Unknown')}
-
-Problematic Row:
-{json.dumps(error_details.get('row_data', {}), indent=2)}
-
-CRITICAL: You must fix this error while maintaining referential integrity with other tables.
-Remember to regenerate COMPLETE table data (all rows), not just the modified rows.
-
-Current database state:
-{json.dumps(current_data, indent=2)}
-
-Your modified tables that caused the error:
-{json.dumps(modified_tables, indent=2)}
-"""
+            # Prepare feedback for next attempt using prompt loader
+            error_feedback = prompt_loader.get_validation_modification_error_feedback(
+                error_message=error_message,
+                error_details=error_details,
+                modified_tables=modified_tables,
+                current_data=current_data
+            )
             
             current_prompt = initial_prompt + "\n\n" + error_feedback
             
@@ -304,7 +270,9 @@ Your modified tables that caused the error:
             if attempt == max_retries - 1:
                 return None, False, last_error_message, last_error_details
             
-            current_prompt = initial_prompt + f"\n\nPrevious attempt failed to generate valid JSON. Error: {str(e)}\nPlease ensure the output is valid JSON format."
+            # For JSON errors, add specific feedback using prompt loader
+            json_error_feedback = prompt_loader.get_validation_json_decode_error_feedback(str(e))
+            current_prompt = initial_prompt + "\n\n" + json_error_feedback
             continue
             
         except Exception as e:

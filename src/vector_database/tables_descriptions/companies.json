@@ -1,0 +1,47 @@
+{
+  "schema_name": "companies",
+  "tables": [
+    {
+      "table_name": "Companies",
+      "columns": "company_id (SERIAL PRIMARY KEY, Company's unique identifier), name (VARCHAR(255) NOT NULL, Company name), address (VARCHAR(255) NOT NULL, Street address), city (VARCHAR(100) NOT NULL, City), state (VARCHAR(50) NOT NULL, State or province), zip_code (VARCHAR(10), Postal code), phone_number (VARCHAR(20), Company phone number), industry (VARCHAR(100), Industry sector), website (VARCHAR(255), Company website URL)",
+      "description": "Stores company information including location, industry, and contact details",
+      "table_ddl": "CREATE TABLE Companies (\n    company_id SERIAL PRIMARY KEY,\n    name VARCHAR(255) NOT NULL,\n    address VARCHAR(255) NOT NULL,\n    city VARCHAR(100) NOT NULL,\n    state VARCHAR(50) NOT NULL,\n    zip_code VARCHAR(10),\n    phone_number VARCHAR(20),\n    industry VARCHAR(100),\n    website VARCHAR(255)\n);"
+    },
+    {
+      "table_name": "Departments",
+      "columns": "department_id (SERIAL PRIMARY KEY, Department's unique identifier), company_id (INT NOT NULL, Foreign key to Companies table), name (VARCHAR(100) NOT NULL, Department name), location (VARCHAR(255), Department location), manager_id (INT, Foreign key to Employees table)",
+      "description": "Stores organizational departments within companies and their assigned managers",
+      "table_ddl": "CREATE TABLE Departments (\n    department_id SERIAL PRIMARY KEY,\n    company_id INT NOT NULL,\n    name VARCHAR(100) NOT NULL,\n    location VARCHAR(255),\n    manager_id INT,\n    FOREIGN KEY (company_id) REFERENCES Companies(company_id)\n        DEFERRABLE INITIALLY IMMEDIATE\n);"
+    },
+    {
+      "table_name": "Employees",
+      "columns": "employee_id (SERIAL PRIMARY KEY, Employee's unique identifier), first_name (VARCHAR(100) NOT NULL, Employee's first name), last_name (VARCHAR(100) NOT NULL, Employee's last name), middle_name (VARCHAR(100), Employee's middle name), email (VARCHAR(255) UNIQUE NOT NULL, Employee email address), phone_number (VARCHAR(20), Employee phone number), hire_date (DATE NOT NULL, Date of employment start), job_title (VARCHAR(100) NOT NULL, Employee's job title), department_id (INT NOT NULL, Foreign key to Departments table), salary (NUMERIC(10,2) NOT NULL, Employee's salary), employment_status (VARCHAR(20) NOT NULL, Current employment status)",
+      "description": "Stores employee information including personal details, job title, salary, and employment status",
+      "table_ddl": "CREATE TABLE Employees (\n    employee_id SERIAL PRIMARY KEY,\n    first_name VARCHAR(100) NOT NULL,\n    last_name VARCHAR(100) NOT NULL,\n    middle_name VARCHAR(100),\n    email VARCHAR(255) UNIQUE NOT NULL,\n    phone_number VARCHAR(20),\n    hire_date DATE NOT NULL,\n    job_title VARCHAR(100) NOT NULL,\n    department_id INT NOT NULL,\n    salary NUMERIC(10, 2) NOT NULL,\n    employment_status VARCHAR(20)\n        CHECK (employment_status IN ('Full-time', 'Part-time', 'Contract', 'Temporary')) NOT NULL,\n    FOREIGN KEY (department_id) REFERENCES Departments(department_id)\n        DEFERRABLE INITIALLY IMMEDIATE\n);"
+    },
+    {
+      "table_name": "Projects",
+      "columns": "project_id (SERIAL PRIMARY KEY, Project's unique identifier), name (VARCHAR(255) NOT NULL, Project name), description (TEXT, Project description), start_date (DATE NOT NULL, Project start date), end_date (DATE, Project end date), company_id (INT NOT NULL, Foreign key to Companies table), project_status (VARCHAR(20) NOT NULL, Current status of the project), budget (NUMERIC(12,2), Project budget)",
+      "description": "Tracks company projects including timeline, status, and budget information",
+      "table_ddl": "CREATE TABLE Projects (\n    project_id SERIAL PRIMARY KEY,\n    name VARCHAR(255) NOT NULL,\n    description TEXT,\n    start_date DATE NOT NULL,\n    end_date DATE,\n    company_id INT NOT NULL,\n    project_status VARCHAR(20)\n        CHECK (project_status IN ('Planning', 'In Progress', 'Completed', 'On Hold', 'Cancelled')) NOT NULL,\n    budget NUMERIC(12, 2),\n    FOREIGN KEY (company_id) REFERENCES Companies(company_id)\n        DEFERRABLE INITIALLY IMMEDIATE\n);"
+    },
+    {
+      "table_name": "Employee_Projects",
+      "columns": "employee_project_id (SERIAL PRIMARY KEY, Assignment's unique identifier), employee_id (INT NOT NULL, Foreign key to Employees table), project_id (INT NOT NULL, Foreign key to Projects table), role (VARCHAR(100), Employee's role in the project), hours_worked (NUMERIC(8,2), Hours worked on the project), start_date (DATE, Employee's start date on project), end_date (DATE, Employee's end date on project)",
+      "description": "Junction table tracking employee assignments to projects including role and hours worked",
+      "table_ddl": "CREATE TABLE Employee_Projects (\n    employee_project_id SERIAL PRIMARY KEY,\n    employee_id INT NOT NULL,\n    project_id INT NOT NULL,\n    role VARCHAR(100),\n    hours_worked NUMERIC(8, 2),\n    start_date DATE,\n    end_date DATE,\n    FOREIGN KEY (employee_id) REFERENCES Employees(employee_id)\n        DEFERRABLE INITIALLY IMMEDIATE,\n    FOREIGN KEY (project_id) REFERENCES Projects(project_id)\n        DEFERRABLE INITIALLY IMMEDIATE\n);"
+    },
+    {
+      "table_name": "Employee_Benefits",
+      "columns": "benefit_id (SERIAL PRIMARY KEY, Benefit record's unique identifier), employee_id (INT NOT NULL, Foreign key to Employees table), benefit_type (VARCHAR(100) NOT NULL, Type of benefit), enrollment_date (DATE NOT NULL, Date employee enrolled in benefit), coverage_amount (NUMERIC(10,2), Coverage amount or value)",
+      "description": "Tracks employee benefits enrollment including type, enrollment date, and coverage amount",
+      "table_ddl": "CREATE TABLE Employee_Benefits (\n    benefit_id SERIAL PRIMARY KEY,\n    employee_id INT NOT NULL,\n    benefit_type VARCHAR(100) NOT NULL,\n    enrollment_date DATE NOT NULL,\n    coverage_amount NUMERIC(10, 2),\n    FOREIGN KEY (employee_id) REFERENCES Employees(employee_id)\n        DEFERRABLE INITIALLY IMMEDIATE\n);"
+    },
+    {
+      "table_name": "Performance_Reviews",
+      "columns": "review_id (SERIAL PRIMARY KEY, Review's unique identifier), employee_id (INT NOT NULL, Foreign key to Employees table for employee being reviewed), reviewer_id (INT NOT NULL, Foreign key to Employees table for reviewer), review_date (DATE NOT NULL, Date of the review), rating (INT NOT NULL, Performance rating from 1 to 5), comments (TEXT, Review comments), goals_set (TEXT, Goals set for the employee), review_status (VARCHAR(10), Status of the review)",
+      "description": "Stores employee performance reviews including ratings, comments, and goals",
+      "table_ddl": "CREATE TABLE Performance_Reviews (\n    review_id SERIAL PRIMARY KEY,\n    employee_id INT NOT NULL,\n    reviewer_id INT NOT NULL,\n    review_date DATE NOT NULL,\n    rating INT NOT NULL CHECK (rating >= 1 AND rating <= 5),\n    comments TEXT,\n    goals_set TEXT,\n    review_status VARCHAR(10)\n        CHECK (review_status IN ('Draft', 'Final', 'Approved')) DEFAULT 'Draft',\n    FOREIGN KEY (employee_id) REFERENCES Employees(employee_id)\n        DEFERRABLE INITIALLY IMMEDIATE,\n    FOREIGN KEY (reviewer_id) REFERENCES Employees(employee_id)\n        DEFERRABLE INITIALLY IMMEDIATE\n);"
+    }
+  ]
+}

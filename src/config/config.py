@@ -85,6 +85,11 @@ class Config:
     def feedback(self) -> dict[str, Any]:
         """Feedback configuration."""
         return self._config['feedback_messages']
+    
+    @property
+    def vector_database(self) -> dict[str, Any]:
+        """Vector Database configuration."""
+        return self._config['vector_database']
 
 
 # Create a global config instance

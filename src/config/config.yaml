@@ -33,3 +33,10 @@ plots:
   max_tokens: 2000
   temperature: 0.5
 
+# Vector Database 
+vector_database:
+  persist_directory: "src/vector_database/chroma_db"
+  embedding_model: "gemini-embedding-001"
+  collection_name: "table_schemas"
+  schemas_path: "src/vector_database/tables_descriptions/"
+

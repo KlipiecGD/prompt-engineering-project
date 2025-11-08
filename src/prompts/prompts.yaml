@@ -3,14 +3,27 @@
 # ============================================================================
 
 responses:
-  invalid_user_message: "I can only help with generating and editing synthetic data based on the provided DDL schema."
+  invalid_user_message: I can only help with generating and editing synthetic data based on the provided DDL schema."
   illogical_instructions: "Your instructions are not logical based on the provided DDL schema."
   editing_instructions: "To edit, add or delete data you should go to the data generation section."
 
 feedback_messages:
-  malformed_sql_function_call: "Your previous function call was malformed. IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call. Call the function directly like this: name_of_the_function(sql_queries='YOUR SQL STATEMENTS HERE'). Please try again with the correct format."
-  sql_modification_reminder: "You must call the execute_modification_queries function to execute the SQL statements. Do not just describe the SQL - actually call the function with the sql_queries parameter."
-  sql_execution_reminder: "You must call the execute_sql_queries function to execute the SQL statements. Do not just describe the SQL - actually call the function with the sql_queries parameter."
+  malformed_sql_function_call: |
+    Your previous function call was malformed. 
+    
+    IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call. 
+    
+    Call the function directly like this: 
+    name_of_the_function(sql_queries='YOUR SQL STATEMENTS HERE'). 
+    
+    Please try again with the correct format.
+
+  sql_modification_reminder: | 
+    You must call the execute_modification_queries function to execute the SQL statements. 
+    Do not just describe the SQL - actually call the function with the sql_queries parameter."
+  sql_execution_reminder: | 
+    You must call the execute_sql_queries function to execute the SQL statements. 
+    Do not just describe the SQL - actually call the function with the sql_queries parameter."
   
   malformed_function_call_json: |
     Your previous function call was malformed. 
@@ -41,7 +54,7 @@ feedback_messages:
   modification_validation_reminder: |
     You must call the validate_modified_data function to validate the modifications.
     Do not just describe the modifications - actually call the function with the modified_tables parameter.
-    
+
 defaults:
   default_user_instructions: "Generate realistic, diverse data appropriate for each column."
 
@@ -171,6 +184,83 @@ data_generation:
     - Do not include tables that weren't modified
     - If modification affects foreign key relationships, include all affected tables
     - If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
+
+# ============================================================================
+# FUNCTION CALLING PROMPTS (JSON-based with validation)
+# ============================================================================
+
+function_calling:
+  generation_instruction: |
+    
+
+    CRITICAL INSTRUCTION: After generating the data, you must validate it by calling the validate_synthetic_data function.
+
+    To call the function, use this exact format:
+    - Function name: validate_synthetic_data
+    - Parameter: data (a dictionary with table names as keys and arrays of records as values)
+
+    DO NOT wrap the function call in print() or any other code.
+    DO NOT use default_api or any prefix.
+    Simply call: validate_synthetic_data with the data parameter.
+
+    If validation fails, analyze the error and regenerate the data with corrections.
+    Continue until validation passes.
+  
+  modification_instruction: |
+    
+
+    CRITICAL INSTRUCTION: After modifying the data, you must validate it by calling the validate_modified_data function.
+
+    To call the function, use this exact format:
+    - Function name: validate_modified_data
+    - Parameter: modified_tables (a dictionary with ONLY the modified table names and their complete data)
+
+    DO NOT wrap the function call in print() or any other code.
+    DO NOT use default_api or any prefix.
+    Simply call: validate_modified_data with the modified_tables parameter.
+
+    Pass ONLY the tables you modified (with ALL their rows) to the function.
+    If validation fails, analyze the error and regenerate with corrections.
+    Continue until validation passes.
+  
+  error_feedback:
+    validation: |
+      The previous data generation failed validation with the following error:
+
+      Error: {error_message}
+
+      Details:
+      - Table: {table}
+      - Row Index: {row_index}
+      - Error Type: {error_type}
+      - PostgreSQL Error: {pg_error}
+
+      Problematic Row Data:
+      {row_data}
+
+      Previous generated data that caused the error:
+      {generated_data}
+    
+    modification_validation: |
+      Your previous modification failed validation with the following error:
+
+      Error: {error_message}
+
+      Error Details:
+      - Table: {table}
+      - Row Index: {row_index}
+      - Error Type: {error_type}
+      - PostgreSQL Error: {pg_error}
+      
+      Problematic Row:
+      {row_data}
+
+      Current database state (before your modification):
+      {current_data}
+
+      Your modified tables that caused the error:
+      {modified_tables}
+
 
 # ============================================================================
 # SQL GENERATION PROMPTS 

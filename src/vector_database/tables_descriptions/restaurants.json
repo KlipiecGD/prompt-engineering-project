@@ -1,0 +1,47 @@
+{
+  "schema_name": "restaurants",
+  "tables": [
+    {
+      "table_name": "Restaurants",
+      "columns": "restaurant_id (SERIAL PRIMARY KEY, Restaurant's unique identifier), name (VARCHAR(255) NOT NULL, Restaurant name), address (VARCHAR(255) NOT NULL, Street address), city (VARCHAR(100) NOT NULL, City), state (VARCHAR(50) NOT NULL, State or province), zip_code (VARCHAR(10), Postal code), phone_number (VARCHAR(20), Restaurant phone number), cuisine_type (cuisine_type_enum NOT NULL, Type of cuisine offered), opening_hours (VARCHAR(255), Operating hours), rating (NUMERIC(3,2), Average customer rating)",
+      "description": "Stores restaurant information including location, cuisine type, and customer ratings",
+      "table_ddl": "CREATE TABLE Restaurants (\n    restaurant_id SERIAL PRIMARY KEY,\n    name VARCHAR(255) NOT NULL,\n    address VARCHAR(255) NOT NULL,\n    city VARCHAR(100) NOT NULL,\n    state VARCHAR(50) NOT NULL,\n    zip_code VARCHAR(10),\n    phone_number VARCHAR(20),\n    cuisine_type cuisine_type_enum NOT NULL,\n    opening_hours VARCHAR(255),\n    rating NUMERIC(3, 2)\n);"
+    },
+    {
+      "table_name": "Customers",
+      "columns": "customer_id (SERIAL PRIMARY KEY, Customer's unique identifier), first_name (VARCHAR(100) NOT NULL, Customer's first name), last_name (VARCHAR(100) NOT NULL, Customer's last name), email (VARCHAR(255) UNIQUE NOT NULL, Customer email address), phone_number (VARCHAR(20), Customer phone number), address (VARCHAR(255), Street address), city (VARCHAR(100), City), state (VARCHAR(50), State or province), zip_code (VARCHAR(10), Postal code), registration_date (TIMESTAMP, Date and time of account registration)",
+      "description": "Stores customer account information including contact details and registration date",
+      "table_ddl": "CREATE TABLE Customers (\n    customer_id SERIAL PRIMARY KEY,\n    first_name VARCHAR(100) NOT NULL,\n    last_name VARCHAR(100) NOT NULL,\n    email VARCHAR(255) UNIQUE NOT NULL,\n    phone_number VARCHAR(20),\n    address VARCHAR(255),\n    city VARCHAR(100),\n    state VARCHAR(50),\n    zip_code VARCHAR(10),\n    registration_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);"
+    },
+    {
+      "table_name": "Orders",
+      "columns": "order_id (SERIAL PRIMARY KEY, Order's unique identifier), customer_id (INT NOT NULL, Foreign key to Customers table), restaurant_id (INT NOT NULL, Foreign key to Restaurants table), order_date (TIMESTAMP, Date and time when order was placed), total_amount (NUMERIC(10,2) NOT NULL, Total order amount), payment_method (payment_method_enum NOT NULL, Method of payment used), order_status (order_status_enum, Current status of the order), delivery_address (VARCHAR(255), Address where order should be delivered)",
+      "description": "Tracks customer orders from restaurants including order status, payment method, and delivery address",
+      "table_ddl": "CREATE TABLE Orders (\n    order_id SERIAL PRIMARY KEY,\n    customer_id INT NOT NULL,\n    restaurant_id INT NOT NULL,\n    order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    total_amount NUMERIC(10, 2) NOT NULL,\n    payment_method payment_method_enum NOT NULL,\n    order_status order_status_enum DEFAULT 'Pending',\n    delivery_address VARCHAR(255),\n    CONSTRAINT fk_orders_customer\n        FOREIGN KEY (customer_id)\n        REFERENCES Customers(customer_id)\n        ON DELETE CASCADE\n        DEFERRABLE INITIALLY DEFERRED,\n    CONSTRAINT fk_orders_restaurant\n        FOREIGN KEY (restaurant_id)\n        REFERENCES Restaurants(restaurant_id)\n        ON DELETE CASCADE\n        DEFERRABLE INITIALLY DEFERRED\n);"
+    },
+    {
+      "table_name": "Menu",
+      "columns": "menu_id (SERIAL PRIMARY KEY, Menu item's unique identifier), restaurant_id (INT NOT NULL, Foreign key to Restaurants table), item_name (VARCHAR(255) NOT NULL, Name of the menu item), description (TEXT, Description of the menu item), price (NUMERIC(10,2) NOT NULL, Price of the item), category (category_enum NOT NULL, Category of the menu item), available (BOOLEAN, Whether the item is currently available)",
+      "description": "Stores menu items for each restaurant including names, descriptions, prices, and availability",
+      "table_ddl": "CREATE TABLE Menu (\n    menu_id SERIAL PRIMARY KEY,\n    restaurant_id INT NOT NULL,\n    item_name VARCHAR(255) NOT NULL,\n    description TEXT,\n    price NUMERIC(10, 2) NOT NULL,\n    category category_enum NOT NULL,\n    available BOOLEAN DEFAULT TRUE,\n    CONSTRAINT fk_menu_restaurant\n        FOREIGN KEY (restaurant_id)\n        REFERENCES Restaurants(restaurant_id)\n        ON DELETE CASCADE\n        DEFERRABLE INITIALLY DEFERRED\n);"
+    },
+    {
+      "table_name": "Order_Items",
+      "columns": "order_item_id (SERIAL PRIMARY KEY, Order item's unique identifier), order_id (INT NOT NULL, Foreign key to Orders table), menu_id (INT NOT NULL, Foreign key to Menu table), quantity (INT NOT NULL, Number of items ordered), subtotal (NUMERIC(10,2) NOT NULL, Subtotal for this item), special_instructions (TEXT, Special preparation instructions)",
+      "description": "Stores individual items within each order including quantity and special instructions",
+      "table_ddl": "CREATE TABLE Order_Items (\n    order_item_id SERIAL PRIMARY KEY,\n    order_id INT NOT NULL,\n    menu_id INT NOT NULL,\n    quantity INT NOT NULL,\n    subtotal NUMERIC(10, 2) NOT NULL,\n    special_instructions TEXT,\n    CONSTRAINT fk_order_items_order\n        FOREIGN KEY (order_id)\n        REFERENCES Orders(order_id)\n        ON DELETE CASCADE\n        DEFERRABLE INITIALLY DEFERRED,\n    CONSTRAINT fk_order_items_menu\n        FOREIGN KEY (menu_id)\n        REFERENCES Menu(menu_id)\n        ON DELETE CASCADE\n        DEFERRABLE INITIALLY DEFERRED\n);"
+    },
+    {
+      "table_name": "Reviews",
+      "columns": "review_id (SERIAL PRIMARY KEY, Review's unique identifier), restaurant_id (INT NOT NULL, Foreign key to Restaurants table), customer_id (INT NOT NULL, Foreign key to Customers table), rating (INT NOT NULL, Numeric rating between 1 and 5), review_text (TEXT, Written review content), review_date (TIMESTAMP, Date and time when review was posted)",
+      "description": "Stores customer reviews and ratings for restaurants",
+      "table_ddl": "CREATE TABLE Reviews (\n    review_id SERIAL PRIMARY KEY,\n    restaurant_id INT NOT NULL,\n    customer_id INT NOT NULL,\n    rating INT NOT NULL CHECK (rating BETWEEN 1 AND 5),\n    review_text TEXT,\n    review_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT fk_reviews_restaurant\n        FOREIGN KEY (restaurant_id)\n        REFERENCES Restaurants(restaurant_id)\n        ON DELETE CASCADE\n        DEFERRABLE INITIALLY DEFERRED,\n    CONSTRAINT fk_reviews_customer\n        FOREIGN KEY (customer_id)\n        REFERENCES Customers(customer_id)\n        ON DELETE CASCADE\n        DEFERRABLE INITIALLY DEFERRED\n);"
+    },
+    {
+      "table_name": "Delivery_Drivers",
+      "columns": "driver_id (SERIAL PRIMARY KEY, Driver's unique identifier), first_name (VARCHAR(100) NOT NULL, Driver's first name), last_name (VARCHAR(100) NOT NULL, Driver's last name), vehicle_type (vehicle_type_enum NOT NULL, Type of vehicle used), license_number (VARCHAR(20) UNIQUE NOT NULL, Driver's license number), phone_number (VARCHAR(20), Driver phone number), availability_status (availability_status_enum, Current availability status), join_date (DATE, Date driver started working), termination_date (DATE, Date driver stopped working)",
+      "description": "Stores delivery driver information including vehicle type, license, and availability status",
+      "table_ddl": "CREATE TABLE Delivery_Drivers (\n    driver_id SERIAL PRIMARY KEY,\n    first_name VARCHAR(100) NOT NULL,\n    last_name VARCHAR(100) NOT NULL,\n    vehicle_type vehicle_type_enum NOT NULL,\n    license_number VARCHAR(20) UNIQUE NOT NULL,\n    phone_number VARCHAR(20),\n    availability_status availability_status_enum DEFAULT 'Available',\n    join_date DATE,\n    termination_date DATE\n);"
+    }
+  ]
+}

@@ -2,11 +2,10 @@ from typing import Any, Optional
 from google.genai.types import Tool, FunctionDeclaration
 from google import genai
 from google.genai.types import GenerateContentConfig, FinishReason, Content, Part, FunctionResponse, FunctionCall
-import json
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
-from src.prompts.generation_prompts import create_generation_prompt, create_modification_prompt, SYSTEM_PROMPT
+from src.prompts.prompt_loader import prompt_loader
 from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
 from src.tracing.langfuse_client import trace_llm
@@ -134,79 +133,9 @@ validation_tool = Tool(function_declarations=[validation_function_declaration])
 modification_validation_tool = Tool(function_declarations=[modification_validation_function_declaration])
 
 
-# Helper function to create error feedback
-def create_validation_error_feedback(function_response: dict, generated_data: dict) -> str:
-    """
-    Create detailed error feedback for validation failures.
-    Args:
-        function_response (dict): The response from the validation function containing error details.
-        generated_data (dict): The previously generated data that caused the error.
-    Returns:
-        str: Formatted feedback string.
-    """
-    error_details = function_response.get("error_details", {})
-    error_message = function_response.get("error_message", "Unknown error")
-    
-    feedback = f"""
-The previous data generation failed validation with the following error:
-
-Error: {error_message}
-
-Details:
-- Table: {error_details.get('table', 'Unknown')}
-- Row Index: {error_details.get('row_index', 'Unknown')}
-- Error Type: {error_details.get('error_type', 'Unknown')}
-- PostgreSQL Error: {error_details.get('error', 'Unknown')}
-
-Problematic Row Data:
-{json.dumps(error_details.get('row_data', {}), indent=2)}
-
-Previous generated data that caused the error:
-{json.dumps(generated_data, indent=2)}
-
-"""
-
-    return feedback
-
-
-def create_modification_error_feedback(function_response: dict, modified_tables: dict, current_data: dict) -> str:
-    """
-    Create detailed error feedback for modification validation failures.
-    Args:
-        function_response (dict): The response from the validation function containing error details.
-        modified_tables (dict): The modified tables that caused the error.
-        current_data (dict): The current state of the database before modification.
-    Returns:
-        str: Formatted feedback string.
-    """
-    error_details = function_response.get("error_details", {})
-    error_message = function_response.get("error_message", "Unknown error")
-    
-    feedback = f"""
-Your previous modification failed validation with the following error:
-
-Error: {error_message}
-
-Error Details:
-- Table: {error_details.get('table', 'Unknown')}
-- Row Index: {error_details.get('row_index', 'Unknown')}
-- Error Type: {error_details.get('error_type', 'Unknown')}
-- PostgreSQL Error: {error_details.get('error', 'Unknown')}
-Problematic Row:
-{json.dumps(error_details.get('row_data', {}), indent=2)}
-
-Current database state (before your modification):
-{json.dumps(current_data, indent=2)}
-
-Your modified tables that caused the error:
-{json.dumps(modified_tables, indent=2)}
-"""
-    return feedback
-
-
 # Data generation and modification with function calling
 
-@trace_llm("synthetic_data_generation_with_function_calling")
+@trace_llm("synthetic_data_generation_with_function_calling", check_jailbreak=True)
 def generate_synthetic_data_with_function_calling(
     client: genai.Client,
     validator: PostgreSQLValidator,
@@ -239,28 +168,14 @@ def generate_synthetic_data_with_function_calling(
     if not schema_success:
         return None, False, f"Failed to create DDL schema: {schema_error}", None
     
-    # Initial prompt - improved to prevent malformed function calls
-    prompt = create_generation_prompt(ddl_schema, user_instructions, num_rows)
-    prompt += """
-
-CRITICAL INSTRUCTION: After generating the data, you must validate it by calling the validate_synthetic_data function.
-
-To call the function, use this exact format:
-- Function name: validate_synthetic_data
-- Parameter: data (a dictionary with table names as keys and arrays of records as values)
-
-DO NOT wrap the function call in print() or any other code.
-DO NOT use default_api or any prefix.
-Simply call: validate_synthetic_data with the data parameter.
-
-If validation fails, analyze the error and regenerate the data with corrections.
-Continue until validation passes.
-"""
+    # Initial prompt
+    prompt = prompt_loader.get_data_generation_prompt(ddl_schema, user_instructions, num_rows)
+    prompt += prompt_loader.get_function_calling_generation_instruction()
     
     messages = [Content(role="user", parts=[Part(text=prompt)])]
     
     iterations = 0
-    max_iterations = 10
+    max_iterations = config.generation.get('max_retries', 10)
     
     logger.info("Starting function calling generation...")
     
@@ -276,7 +191,7 @@ Continue until validation passes.
                     temperature=temperature,
                     max_output_tokens=max_tokens,
                     tools=[validation_tool],
-                    system_instruction=SYSTEM_PROMPT,
+                    system_instruction=prompt_loader.get_data_generation_system_prompt(),
                     safety_settings=SAFETY_SETTINGS
                 )
             )
@@ -288,16 +203,7 @@ Continue until validation passes.
                 logger.debug(f"Finish message: {finish_message}")
                 
                 # Add error feedback to conversation
-                error_msg = """
-Your previous function call was malformed. 
-
-IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call.
-
-Call the function directly like this:
-validate_synthetic_data(data=your_data_dictionary)
-
-Please try again with the correct format.
-"""
+                error_msg = prompt_loader.get_malformed_function_call_json_feedback()
                 messages.append(Content(role="user", parts=[Part(text=error_msg)]))
                 continue
             
@@ -331,8 +237,12 @@ Please try again with the correct format.
                     else:
                         logger.error(f"Validation failed: {function_response['error_message']}")
 
-                        # Create error feedback
-                        error_feedback = create_validation_error_feedback(function_response, data_to_validate)
+                        # Create error feedback using prompt loader
+                        error_feedback = prompt_loader.get_function_calling_validation_error_feedback(
+                            error_message=function_response.get("error_message", "Unknown error"),
+                            error_details=function_response.get("error_details", {}),
+                            generated_data=data_to_validate
+                        )
 
                         # Add function call and response to conversation
                         messages.append(
@@ -369,16 +279,18 @@ Please try again with the correct format.
                 if hasattr(part, 'text') and part.text:
                     response_text = part.text
                     logger.info(f"LLM response (no function call): {response_text[:200]}...")
-                    if "I can only help with generating synthetic data based on the provided DDL schema." in response_text:
+                    if prompt_loader.get_invalid_user_message() in response_text:
                         logger.info("LLM indicated inability to assist further.")
                         validator.disconnect()
                         return None, False, "User message is invalid.", None
+
+                    if prompt_loader.get_illogical_instructions_message() in response_text:
+                        reason = response_text.split(f'{prompt_loader.get_illogical_instructions_message()}')[1].strip()
+                        logger.info("LLM indicated that user instructions are not logical.")
+                        return None, False, f"User instructions are not logical based on the provided DDL schema: {reason}", None
                     
                     # Prompt LLM to call the function
-                    reminder = """
-You must call the validate_synthetic_data function to validate the data.
-Do not just describe the data - actually call the function with the data parameter.
-"""
+                    reminder = prompt_loader.get_validation_reminder_feedback()
                     messages.append(Content(role="model", parts=[part]))
                     messages.append(Content(role="user", parts=[Part(text=reminder)]))
                     continue
@@ -400,7 +312,7 @@ Do not just describe the data - actually call the function with the data paramet
     return None, False, f"Max iterations reached without valid data", None
 
 
-@trace_llm("data_modification_with_function_calling")
+@trace_llm("data_modification_with_function_calling", check_jailbreak=True)
 def modify_data_with_function_calling(
     client: genai.Client,
     validator: PostgreSQLValidator,
@@ -434,29 +346,14 @@ def modify_data_with_function_calling(
 
     logger.info(f"Fetched current data from DB: {list(current_data.keys())}")
 
-    # Initial prompt - improved to prevent malformed function calls
-    prompt = create_modification_prompt(current_data, ddl_schema, user_feedback)
-    prompt += """
-
-CRITICAL INSTRUCTION: After modifying the data, you must validate it by calling the validate_modified_data function.
-
-To call the function, use this exact format:
-- Function name: validate_modified_data
-- Parameter: modified_tables (a dictionary with ONLY the modified table names and their complete data)
-
-DO NOT wrap the function call in print() or any other code.
-DO NOT use default_api or any prefix.
-Simply call: validate_modified_data with the modified_tables parameter.
-
-Pass ONLY the tables you modified (with ALL their rows) to the function.
-If validation fails, analyze the error and regenerate with corrections.
-Continue until validation passes.
-"""
+    # Initial prompt
+    prompt = prompt_loader.get_data_modification_prompt(current_data, ddl_schema, user_feedback)
+    prompt += prompt_loader.get_function_calling_modification_instruction()
 
     messages = [Content(role="user", parts=[Part(text=prompt)])]
 
     iterations = 0
-    max_iterations = 10
+    max_iterations = config.generation.get('max_retries', 10)
 
     logger.info("Starting function calling modification...")
 
@@ -472,7 +369,7 @@ Continue until validation passes.
                     temperature=temperature,
                     max_output_tokens=max_tokens,
                     tools=[modification_validation_tool],
-                    system_instruction=SYSTEM_PROMPT,
+                    system_instruction=prompt_loader.get_data_generation_system_prompt(),
                     safety_settings=SAFETY_SETTINGS
                 )
             )
@@ -484,18 +381,7 @@ Continue until validation passes.
                 logger.debug(f"Finish message: {finish_message}")
                 
                 # Add error feedback to conversation
-                error_msg = """
-Your previous function call was malformed.
-
-IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call.
-
-Call the function directly like this:
-validate_modified_data(modified_tables=your_modified_tables_dictionary)
-
-The modified_tables parameter should contain ONLY the tables you modified, with ALL their rows.
-
-Please try again with the correct format.
-"""
+                error_msg = prompt_loader.get_malformed_function_call_modification_feedback()
                 messages.append(Content(role="user", parts=[Part(text=error_msg)]))
                 continue
             
@@ -531,8 +417,13 @@ Please try again with the correct format.
                     else:
                         logger.error(f"Validation failed: {function_response['error_message']}")
                         
-                        # Create error feedback
-                        error_feedback = create_modification_error_feedback(function_response, modified_tables, current_data)
+                        # Create error feedback using prompt loader
+                        error_feedback = prompt_loader.get_function_calling_modification_error_feedback(
+                            error_message=function_response.get("error_message", "Unknown error"),
+                            error_details=function_response.get("error_details", {}),
+                            modified_tables=modified_tables,
+                            current_data=current_data
+                        )
                         
                         # Add function call and response to conversation
                         messages.append(Content(
@@ -560,15 +451,17 @@ Please try again with the correct format.
                 if hasattr(part, 'text') and part.text:
                     response_text = part.text
                     logger.info(f"LLM response (no function call): {response_text[:200]}...")
-                    if "I can only help with generating synthetic data based on the provided DDL schema." in response_text:
+                    if prompt_loader.get_invalid_user_message() in response_text:
                         logger.info("LLM indicated inability to assist further.")
                         return None, False, "User message is invalid.", None
+
+                    if prompt_loader.get_illogical_instructions_message() in response_text:
+                        reason = response_text.split(f'{prompt_loader.get_illogical_instructions_message()}')[1].strip()
+                        logger.info("LLM indicated that user instructions are not logical.")
+                        return None, False, f"User instructions are not logical based on the provided DDL schema: {reason}", None
                     
                     # Prompt LLM to call the function
-                    reminder = """
-You must call the validate_modified_data function to validate the modifications.
-Do not just describe the modifications - actually call the function with the modified_tables parameter.
-"""
+                    reminder = prompt_loader.get_modification_validation_reminder_feedback()
                     messages.append(Content(role="model", parts=[part]))
                     messages.append(Content(role="user", parts=[Part(text=reminder)]))
                     continue
