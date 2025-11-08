@@ -11,7 +11,8 @@ from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool,
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
-from src.prompts.chat_prompts import PLOT_GENERATION_SYSTEM_PROMPT
+from src.prompts.prompt_loader import prompt_loader
+from src.llm_functions.response_postprocessing import extract_from_markdown
 from src.logging.logger import logger
 from src.database.sql_client import SQLClient
 from src.tracing.langfuse_client import trace_llm
@@ -92,7 +93,7 @@ def plot_generation(
         if plot_path is None:
             return None, plot_code, "Failed to execute plotting code"
         
-        logger.info(f"✅ Plot saved to: {plot_path}")
+        logger.info(f"Plot saved to: {plot_path}")
         return plot_path, plot_code, None
     
     except Exception as e:
@@ -114,42 +115,28 @@ def _generate_plot_sql(
     Returns:
         Generated SQL query string or None if generation failed
     """
-    prompt = f"""DDL Schema:
-```sql
-{ddl_schema}
-```
-
-User wants to create this visualization: {user_query}
-
-Generate a SQL query that fetches the appropriate data for this visualization.
-The query should return data in a format suitable for plotting.
-
-Output ONLY the SQL query without any markdown formatting or explanations.
-"""
+    prompt = prompt_loader.get_chat_sql_for_plot_prompt(user_query=user_query, ddl_schema=ddl_schema)
     
     try:
         response = client.models.generate_content(
             model=config.model['name'],
             contents=prompt,
             config=GenerateContentConfig(
-                temperature=0.3,
-                max_output_tokens=2000,
-                system_instruction="You are an expert SQL query generator. Generate only valid PostgreSQL queries.",
+                temperature=config.sql.get('temperature', 0.3),  
+                max_output_tokens=config.sql.get('max_tokens', 2000),
+                system_instruction=prompt_loader.get_chat_sql_simple_system_prompt(),
                 safety_settings=SAFETY_SETTINGS
             )
         )
         
         if response.candidates[0].finish_reason == FinishReason.SAFETY:
             logger.warning("Response blocked by safety settings")
-            return None, False, "Response blocked by safety settings", None
+            return None
         
         sql_query = response.text.strip()
         
         # Remove markdown code blocks if present
-        if sql_query.startswith("```sql"):
-            sql_query = sql_query.replace("```sql", "").replace("```", "").strip()
-        elif sql_query.startswith("```"):
-            sql_query = sql_query.replace("```", "").strip()
+        sql_query = extract_from_markdown(sql_query, language='sql')
         
         return sql_query
     
@@ -181,29 +168,17 @@ Data types: {df.dtypes.to_dict()}
 First few rows:
 {df.head(3).to_string()}
 """
-    
-    prompt = f"""DDL Schema:
-```sql
-{ddl_schema}
-```
 
-User request: {user_query}
-
-Available data:
-{data_info}
-
-Generate Python code using Seaborn and Matplotlib to create the requested visualization.
-A DataFrame named 'df' is already available with the data shown above.
-"""
+    prompt = prompt_loader.get_plot_code_generation_prompt(user_query=user_query, ddl_schema=ddl_schema, data_info=data_info)
     
     try:
         response = client.models.generate_content(
             model=config.model['name'],
             contents=prompt,
             config=GenerateContentConfig(
-                temperature=0.5,
-                max_output_tokens=2000,
-                system_instruction=PLOT_GENERATION_SYSTEM_PROMPT,
+                temperature=config.plots.get('temperature', 0.5),
+                max_output_tokens=config.plots.get('max_tokens', 2000),
+                system_instruction=prompt_loader.get_plot_generation_system_prompt(),
                 safety_settings=SAFETY_SETTINGS
             )
         )
@@ -215,11 +190,7 @@ A DataFrame named 'df' is already available with the data shown above.
         plot_code = response.text.strip()
         
         # Extract code from markdown if present
-        if "```python" in plot_code:
-            plot_code = plot_code.split("```python")[1].split("```")[0].strip()
-        elif "```" in plot_code:
-            plot_code = plot_code.split("```")[1].split("```")[0].strip()
-        
+        plot_code = extract_from_markdown(plot_code, language='python')
         return plot_code
     
     except Exception as e:

@@ -5,7 +5,8 @@ from google.genai.types import GenerateContentConfig, FunctionDeclaration, Tool,
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
-from src.prompts.chat_prompts import SQL_GENERATION_SYSTEM_PROMPT
+from src.llm_functions.response_postprocessing import extract_from_markdown
+from src.prompts.prompt_loader import prompt_loader
 from src.logging.logger import logger
 from src.database.sql_client import SQLClient
 from src.tracing.langfuse_client import trace_llm
@@ -16,7 +17,7 @@ def sql_generation(
     sql_client: SQLClient,
     ddl_schema: str,
     user_query: str,
-    max_retries: int = 5
+    max_retries: int
 ) -> tuple[Optional[str], Optional[pd.DataFrame], Optional[str]]:
     """
     Generate and execute SQL query with automatic error correction.
@@ -32,7 +33,7 @@ def sql_generation(
         sql_client (SQLClient): SQL client for database operations
         ddl_schema (str): DDL schema string (provided by code, not LLM)
         user_query (str): User's natural language question
-        max_retries (int): Maximum number of retry attempts, defaults to 5
+        max_retries (int): Maximum number of retry attempts
     
     Returns:
         Tuple of (sql_query, result_df, error):
@@ -61,7 +62,7 @@ def sql_generation(
             logger.error(error)
             continue
         
-        logger.info(f"Generated SQL: {sql_query}")
+        logger.debug(f"Generated SQL: {sql_query}")
         
         # Execute SQL query
         result_df, error = sql_client.execute(sql_query)
@@ -96,29 +97,22 @@ def _generate_sql_query(
     Returns:
         Generated SQL query string or None if generation failed
     """
-    prompt = f"""DDL Schema:
-```sql
-{ddl_schema}
-```
-
-User Question: {user_query}
-"""
+    prompt = prompt_loader.get_chat_sql_initial_prompt(
+        ddl_schema=ddl_schema,
+        user_query=user_query
+    )
     
     if error:
-        prompt += f"""
-
-Previous attempt failed with error: {error}
-
-Please fix the SQL query to address this error."""
+        prompt += prompt_loader.get_chat_sql_error_response_prompt(error=error)
     
     try:
         response = client.models.generate_content(
             model=config.model['name'],
             contents=prompt,
             config=GenerateContentConfig(
-                temperature=0.3,  # Lower temperature for more deterministic SQL
-                max_output_tokens=2000,
-                system_instruction=SQL_GENERATION_SYSTEM_PROMPT,
+                temperature=config.sql.get('temperature', 0.3),  
+                max_output_tokens=config.sql.get('max_tokens', 2000),
+                system_instruction=prompt_loader.get_chat_sql_generation_system_prompt(),
                 safety_settings=SAFETY_SETTINGS
             )
         )
@@ -130,10 +124,7 @@ Please fix the SQL query to address this error."""
         sql_query = response.text.strip()
         
         # Remove markdown code blocks if present
-        if sql_query.startswith("```sql"):
-            sql_query = sql_query.replace("```sql", "").replace("```", "").strip()
-        elif sql_query.startswith("```"):
-            sql_query = sql_query.replace("```", "").strip()
+        sql_query = extract_from_markdown(sql_query, language='sql')
         
         return sql_query
     

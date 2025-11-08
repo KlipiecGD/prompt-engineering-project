@@ -2,11 +2,10 @@ from typing import Any, Optional
 from google.genai.types import Tool, FunctionDeclaration
 from google import genai
 from google.genai.types import GenerateContentConfig, FinishReason, Content, Part, FunctionResponse
-import json
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
-from src.prompts.sql_generation_prompts import create_generation_prompt, create_modification_prompt, SYSTEM_PROMPT
+from src.prompts.prompt_loader import prompt_loader
 from src.database.db_validator import PostgreSQLValidator
 from src.logging.logger import logger
 from src.tracing.langfuse_client import trace_llm
@@ -54,32 +53,35 @@ def execute_modification_queries(sql_queries: str, validator: PostgreSQLValidato
         validator (PostgreSQLValidator): Database validator instance.
         current_data (dict): Current state of the database before modification.
     Returns:
-        dict with validation result, error message, error details, and current database state.
+        dict with validation result, error message, error details, modified tables, and current database state.
     """
     if not validator:
         return {
             "valid": False,
             "error_message": "Database validator not available",
             "error_details": {"error_type": "ValidatorError", "error": "Validator not initialized"},
-            "current_database_state": {}
+            "current_database_state": {},
+            "modified_tables": []
         }
     
     # Perform execution
-    is_valid, error_message, error_details = validator.execute_modification_queries(sql_queries)
+    is_valid, error_message, error_details, modified_tables = validator.execute_sql_modification_queries(sql_queries)
     
     if is_valid:
         return {
             "valid": True,
             "error_message": None,
             "error_details": None,
-            "current_database_state": current_data
+            "current_database_state": current_data,
+            "modified_tables": modified_tables or []
         }
     else:
         return {
             "valid": False,
             "error_message": error_message,
             "error_details": error_details,
-            "current_database_state": current_data
+            "current_database_state": current_data,
+            "modified_tables": []
         }
 
 
@@ -119,79 +121,6 @@ sql_modification_function_declaration = FunctionDeclaration(
 sql_execution_tool = Tool(function_declarations=[sql_execution_function_declaration])
 sql_modification_tool = Tool(function_declarations=[sql_modification_function_declaration])
 
-
-# Helper function to create error feedback
-def create_sql_error_feedback(function_response: dict, sql_queries: str) -> str:
-    """
-    Create detailed error feedback for SQL execution failures.
-    Args:
-        function_response (dict): The response from the execution function containing error details.
-        sql_queries (str): The SQL queries that caused the error.
-    Returns:
-        str: Formatted feedback string.
-    """
-    error_details = function_response.get("error_details", {})
-    error_message = function_response.get("error_message", "Unknown error")
-    
-    feedback = f"""
-The previous SQL queries failed with the following error:
-
-Error: {error_message}
-
-Details:
-- Query Index: {error_details.get('query_index', 'Unknown')}
-- Error Type: {error_details.get('error_type', 'Unknown')}
-- PostgreSQL Error: {error_details.get('error', 'Unknown')}
-
-Problematic Query:
-{error_details.get('query', 'Unknown')}
-
-All queries you attempted to execute:
-{sql_queries}
-
-Please analyze the error and generate corrected SQL queries.
-"""
-
-    return feedback
-
-
-def create_modification_sql_error_feedback(function_response: dict, sql_queries: str, current_data: dict) -> str:
-    """
-    Create detailed error feedback for modification SQL failures.
-    Args:
-        function_response (dict): The response from the execution function containing error details.
-        sql_queries (str): The SQL queries that caused the error.
-        current_data (dict): The current state of the database before modification.
-    Returns:
-        str: Formatted feedback string.
-    """
-    error_details = function_response.get("error_details", {})
-    error_message = function_response.get("error_message", "Unknown error")
-    
-    feedback = f"""
-Your previous SQL modification failed with the following error:
-
-Error: {error_message}
-
-Error Details:
-- Query Index: {error_details.get('query_index', 'Unknown')}
-- Error Type: {error_details.get('error_type', 'Unknown')}
-- PostgreSQL Error: {error_details.get('error', 'Unknown')}
-
-Problematic Query:
-{error_details.get('query', 'Unknown')}
-
-Current database state (before your modification):
-{json.dumps(current_data, indent=2)}
-
-Your SQL queries that caused the error:
-{sql_queries}
-
-Please analyze the error and generate corrected SQL queries.
-"""
-    return feedback
-
-
 # Data generation and modification with function calling
 
 @trace_llm("synthetic_data_generation_with_function_calling_sql", check_jailbreak=True)
@@ -228,27 +157,15 @@ def generate_synthetic_data_with_function_calling_sql(
         return None, False, f"Failed to create DDL schema: {schema_error}", None
     
     # Initial prompt
-    prompt = create_generation_prompt(ddl_schema, user_instructions, num_rows)
-    prompt += """
-
-CRITICAL INSTRUCTION: After generating the SQL INSERT statements, you must execute them by calling the execute_sql_queries function.
-
-To call the function, use this exact format:
-- Function name: execute_sql_queries
-- Parameter: sql_queries (a string containing SQL INSERT statements separated by semicolons)
-
-DO NOT wrap the function call in print() or any other code.
-DO NOT use default_api or any prefix.
-Simply call: execute_sql_queries with the sql_queries parameter.
-
-If execution fails, analyze the error and regenerate the SQL with corrections.
-Continue until execution succeeds.
-"""
-    
+    prompt = prompt_loader.get_sql_generation_prompt(
+        ddl_schema=ddl_schema,
+        user_instructions=user_instructions,
+        num_rows=num_rows
+    )
     messages = [Content(role="user", parts=[Part(text=prompt)])]
-    
+
     iterations = 0
-    max_iterations = config.generation.get('max_retries', 5)
+    max_iterations = config.generation.get('max_retries', 10)
     
     logger.info("Starting SQL generation with function calling...")
     
@@ -264,7 +181,7 @@ Continue until execution succeeds.
                     temperature=temperature,
                     max_output_tokens=max_tokens,
                     tools=[sql_execution_tool],
-                    system_instruction=SYSTEM_PROMPT,
+                    system_instruction=prompt_loader.get_sql_generation_system_prompt(),
                     safety_settings=SAFETY_SETTINGS
                 )
             )
@@ -276,16 +193,7 @@ Continue until execution succeeds.
                 logger.debug(f"Finish message: {finish_message}")
                 
                 # Add error feedback to conversation
-                error_msg = """
-Your previous function call was malformed. 
-
-IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call.
-
-Call the function directly like this:
-execute_sql_queries(sql_queries="YOUR SQL STATEMENTS HERE")
-
-Please try again with the correct format.
-"""
+                error_msg = prompt_loader.get_malformed_sql_function_call_feedback()
                 messages.append(Content(role="user", parts=[Part(text=error_msg)]))
                 continue
             
@@ -323,7 +231,8 @@ Please try again with the correct format.
                         logger.error(f"SQL execution failed: {function_response['error_message']}")
 
                         # Create error feedback
-                        error_feedback = create_sql_error_feedback(function_response, sql_queries)
+                        error_feedback = prompt_loader.get_sql_generation_error_feedback(function_response, sql_queries)
+                        logger.debug(f"Error feedback: {error_feedback}")
 
                         # Add function call and response to conversation
                         messages.append(
@@ -360,16 +269,17 @@ Please try again with the correct format.
                 if hasattr(part, 'text') and part.text:
                     response_text = part.text
                     logger.info(f"LLM response (no function call): {response_text[:200]}...")
-                    if "I can only help with generating synthetic data based on the provided DDL schema." in response_text:
+                    if prompt_loader.get_invalid_user_message() in response_text:
                         logger.info("LLM indicated inability to assist further.")
-                        validator.disconnect()
                         return None, False, "User message is invalid.", None
-                    
+
+                    if prompt_loader.get_illogical_instructions_message() in response_text:
+                        reason = response_text.split(f'{prompt_loader.get_illogical_instructions_message()}')[1].strip()
+                        logger.info("LLM indicated that user instructions are not logical.")
+                        return None, False, f"User instructions are not logical based on the provided DDL schema: {reason}", None
+
                     # Prompt LLM to call the function
-                    reminder = """
-You must call the execute_sql_queries function to execute the SQL statements.
-Do not just describe the SQL - actually call the function with the sql_queries parameter.
-"""
+                    reminder = prompt_loader.get_sql_execution_reminder_feedback()
                     messages.append(Content(role="model", parts=[part]))
                     messages.append(Content(role="user", parts=[Part(text=reminder)]))
                     continue
@@ -399,7 +309,7 @@ def modify_data_with_function_calling_sql(
     user_feedback: str,
     temperature: float,
     max_tokens: int,
-) -> tuple[Optional[dict[str, list[dict]]], bool, Optional[str], Optional[dict]]:
+) -> tuple[Optional[dict[str, list[dict]]], bool, Optional[str], Optional[dict], Optional[list[str]]]:
     """
     Modify data using function calling approach with SQL generation.
     The LLM generates SQL modification queries and can iteratively fix errors.
@@ -411,7 +321,7 @@ def modify_data_with_function_calling_sql(
         temperature (float): LLM temperature setting.
         max_tokens (int): Maximum tokens for LLM response.
     Returns:
-        tuple: (modified_data, success_flag, error_message, error_details)
+        tuple: (modified_data, success_flag, error_message, error_details, modified_tables)
     """
     
     # Fetch current data from database
@@ -420,32 +330,20 @@ def modify_data_with_function_calling_sql(
         return None, False, "Failed to fetch current data from database", {
             'error_type': 'DatabaseFetchError',
             'error': 'Could not retrieve current data'
-        }
+        }, None
 
     logger.info(f"Fetched current data from DB: {list(current_data.keys())}")
 
     # Initial prompt
-    prompt = create_modification_prompt(current_data, ddl_schema, user_feedback)
-    prompt += """
-
-CRITICAL INSTRUCTION: After generating the SQL modification statements, you must execute them by calling the execute_modification_queries function.
-
-To call the function, use this exact format:
-- Function name: execute_modification_queries
-- Parameter: sql_queries (a string containing SQL statements separated by semicolons)
-
-DO NOT wrap the function call in print() or any other code.
-DO NOT use default_api or any prefix.
-Simply call: execute_modification_queries with the sql_queries parameter.
-
-If execution fails, analyze the error and regenerate the SQL with corrections.
-Continue until execution succeeds.
-"""
-
+    prompt = prompt_loader.get_sql_modification_prompt(
+        all_tables_data=current_data,
+        ddl_schema=ddl_schema,
+        user_feedback=user_feedback
+    )
     messages = [Content(role="user", parts=[Part(text=prompt)])]
 
     iterations = 0
-    max_iterations = config.generation.get('max_retries', 5)
+    max_iterations = config.generation.get('max_retries', 10)
 
     logger.info("Starting SQL modification with function calling...")
 
@@ -461,7 +359,7 @@ Continue until execution succeeds.
                     temperature=temperature,
                     max_output_tokens=max_tokens,
                     tools=[sql_modification_tool],
-                    system_instruction=SYSTEM_PROMPT,
+                    system_instruction=prompt_loader.get_sql_generation_system_prompt(),
                     safety_settings=SAFETY_SETTINGS
                 )
             )
@@ -473,28 +371,19 @@ Continue until execution succeeds.
                 logger.debug(f"Finish message: {finish_message}")
                 
                 # Add error feedback to conversation
-                error_msg = """
-Your previous function call was malformed.
-
-IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call.
-
-Call the function directly like this:
-execute_modification_queries(sql_queries="YOUR SQL STATEMENTS HERE")
-
-Please try again with the correct format.
-"""
+                error_msg = prompt_loader.get_malformed_sql_function_call_feedback()
                 messages.append(Content(role="user", parts=[Part(text=error_msg)]))
                 continue
             
             if response.candidates[0].finish_reason == FinishReason.SAFETY:
                 logger.warning("Response blocked by safety settings")
-                return None, False, "Response blocked by safety settings", None
+                return None, False, "Response blocked by safety settings", None, None
             
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
                 logger.info(f"Empty or malformed response from LLM")
                 logger.debug(f"Response content: {response}")
-                return None, False, "Empty response from LLM", None
+                return None, False, "Empty response from LLM", None, None
             
             # Check if LLM wants to call a function
             part = response.candidates[0].content.parts[0]
@@ -515,12 +404,14 @@ Please try again with the correct format.
                         logger.info("Modification successful!")
                         # Fetch the updated data
                         final_data = validator.fetch_all_data()
-                        return final_data, True, None, None
+                        modified_tables = function_response.get("modified_tables", [])
+                        return final_data, True, None, None, modified_tables
                     else:
                         logger.error(f"Modification failed: {function_response['error_message']}")
                         
                         # Create error feedback
-                        error_feedback = create_modification_sql_error_feedback(function_response, sql_queries, current_data)
+                        error_feedback = prompt_loader.get_sql_modification_error_feedback(function_response, sql_queries, current_data)
+                        logger.debug(f"Error feedback: {error_feedback}")
                         
                         # Add function call and response to conversation
                         messages.append(Content(
@@ -548,15 +439,18 @@ Please try again with the correct format.
                 if hasattr(part, 'text') and part.text:
                     response_text = part.text
                     logger.info(f"LLM response (no function call): {response_text[:200]}...")
-                    if "I can only help with generating synthetic data based on the provided DDL schema." in response_text:
+
+                    if prompt_loader.get_invalid_user_message() in response_text:
                         logger.info("LLM indicated inability to assist further.")
-                        return None, False, "User message is invalid.", None
-                    
+                        return None, False, "User message is invalid.", None, None
+
+                    if prompt_loader.get_illogical_instructions_message() in response_text:
+                        reason = response_text.split(f'{prompt_loader.get_illogical_instructions_message()}')[1].strip()
+                        logger.info("LLM indicated that user instructions are not logical.")
+                        return None, False, f"User instructions are not logical based on the provided DDL schema: {reason}", None, None
+
                     # Prompt LLM to call the function
-                    reminder = """
-You must call the execute_modification_queries function to execute the SQL statements.
-Do not just describe the SQL - actually call the function with the sql_queries parameter.
-"""
+                    reminder = prompt_loader.get_sql_modification_reminder_feedback()
                     messages.append(Content(role="model", parts=[part]))
                     messages.append(Content(role="user", parts=[Part(text=reminder)]))
                     continue

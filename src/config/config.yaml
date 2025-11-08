@@ -6,9 +6,23 @@ model:
 generation:
   top_p: 0.95
   top_k: 40
-  num_rows: 5
-  max_retries: 5
-  
+  default_num_rows: 5
+  num_rows_min: 1
+  num_rows_max: 5000
+  max_retries: 10
+
+# Chat responses
+chat:
+  max_chat_retries: 10
+  chat_temperature: 0.7
+  max_tokens: 4000
+
+# SQL generation
+sql:
+  max_query_attempts: 5
+  max_tokens: 2000
+  temperature: 0.3
+
 # Token Limits and Warnings
 limits:
   max_data_size_chars: 50000  # Warn if data exceeds this size
@@ -16,3 +30,6 @@ limits:
 # Plots
 plots:
   plots_directory: "generated_plots/"
+  max_tokens: 2000
+  temperature: 0.5
+

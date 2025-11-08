@@ -551,10 +551,10 @@ class PostgreSQLValidator:
                 'error': str(e)
             }
         
-    def execute_modification_queries(
+    def execute_sql_modification_queries(
         self,
         sql_queries: str,
-    ) -> tuple[bool, Optional[str], Optional[dict]]:
+    ) -> tuple[bool, Optional[str], Optional[dict], Optional[list[str]]]:
         """
         Execute SQL modification queries (UPDATE, DELETE, INSERT).
         
@@ -562,12 +562,12 @@ class PostgreSQLValidator:
             sql_queries (str): SQL statements to execute for modifications
         
         Returns:
-            tuple: Tuple of (success: bool, error_message: Optional[str], error_details: Optional[dict])
+            tuple: Tuple of (success: bool, error_message: Optional[str], error_details: Optional[dict], modified_tables: Optional[list[str]])
         """
         try:
             # Ensure connection is active
             if not self.connect():
-                return False, "Failed to connect to database", None
+                return False, "Failed to connect to database", None, None
             
             # Begin transaction
             self.cursor.execute("BEGIN")
@@ -578,9 +578,28 @@ class PostgreSQLValidator:
             # Split queries by semicolon and execute each one
             queries = [q.strip() for q in sql_queries.split(';') if q.strip()]
             
+            # Track modified tables
+            modified_tables = set()
+            
             for idx, query in enumerate(queries):
                 try:
                     logger.info(f"Executing modification query {idx + 1}/{len(queries)}")
+                    
+                    # Extract table name from query
+                    query_upper = query.upper().strip()
+                    if query_upper.startswith('UPDATE'):
+                        # Extract table name after UPDATE
+                        table_name = query.split()[1].strip().split()[0].strip('`"')
+                        modified_tables.add(table_name)
+                    elif query_upper.startswith('DELETE FROM'):
+                        # Extract table name after DELETE FROM
+                        table_name = query.split('FROM')[1].strip().split()[0].strip('`"')
+                        modified_tables.add(table_name)
+                    elif query_upper.startswith('INSERT INTO'):
+                        # Extract table name after INSERT INTO
+                        table_name = query.split('INTO')[1].strip().split()[0].strip('`"')
+                        modified_tables.add(table_name)
+                    
                     self.cursor.execute(query)
                     
                 except errors.UniqueViolation as e:
@@ -590,7 +609,7 @@ class PostgreSQLValidator:
                         'query': query,
                         'error_type': 'UniqueViolation',
                         'error': str(e)
-                    }
+                    }, None
                 
                 except errors.ForeignKeyViolation as e:
                     self.conn.rollback()
@@ -599,7 +618,7 @@ class PostgreSQLValidator:
                         'query': query,
                         'error_type': 'ForeignKeyViolation',
                         'error': str(e)
-                    }
+                    }, None
                 
                 except errors.NotNullViolation as e:
                     self.conn.rollback()
@@ -608,7 +627,7 @@ class PostgreSQLValidator:
                         'query': query,
                         'error_type': 'NotNullViolation',
                         'error': str(e)
-                    }
+                    }, None
                 
                 except errors.CheckViolation as e:
                     self.conn.rollback()
@@ -617,7 +636,7 @@ class PostgreSQLValidator:
                         'query': query,
                         'error_type': 'CheckViolation',
                         'error': str(e)
-                    }
+                    }, None
                 
                 except errors.DataError as e:
                     self.conn.rollback()
@@ -626,7 +645,7 @@ class PostgreSQLValidator:
                         'query': query,
                         'error_type': 'DataError',
                         'error': str(e)
-                    }
+                    }, None
                 
                 except errors.SyntaxError as e:
                     self.conn.rollback()
@@ -635,7 +654,7 @@ class PostgreSQLValidator:
                         'query': query,
                         'error_type': 'SyntaxError',
                         'error': str(e)
-                    }
+                    }, None
                 
                 except Exception as e:
                     self.conn.rollback()
@@ -644,19 +663,20 @@ class PostgreSQLValidator:
                         'query': query,
                         'error_type': 'GeneralError',
                         'error': str(e)
-                    }
+                    }, None
             
             # If we got here, all queries succeeded
             self.conn.commit()
             logger.info(f"Successfully executed {len(queries)} modification queries")
-            return True, None, None
+            logger.info(f"Modified tables: {', '.join(sorted(modified_tables))}")
+            return True, None, None, list(sorted(modified_tables))
         
         except Exception as e:
             self.conn.rollback()
             return False, f"Transaction error: {str(e)}", {
                 'error_type': 'TransactionError',
                 'error': str(e)
-            }
+            }, None
 
     
         

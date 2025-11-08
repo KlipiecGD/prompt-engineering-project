@@ -55,7 +55,12 @@ class Config:
     def generation(self) -> dict[str, Any]:
         """Generation parameters."""
         return self._config['generation']
-    
+
+    @property
+    def chat(self) -> dict[str, Any]:
+        """Chat configuration."""
+        return self._config['chat']
+
     @property
     def ui(self) -> dict[str, Any]:
         """User Interface configuration."""
@@ -67,9 +72,19 @@ class Config:
         return self._config['limits']
     
     @property
+    def sql(self) -> dict[str, Any]:
+        """SQL generation configuration."""
+        return self._config['sql']
+    
+    @property
     def plots(self) -> dict[str, Any]:
         """Plots configuration."""
         return self._config['plots']
+    
+    @property
+    def feedback(self) -> dict[str, Any]:
+        """Feedback configuration."""
+        return self._config['feedback_messages']
 
 
 # Create a global config instance

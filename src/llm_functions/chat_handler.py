@@ -5,7 +5,7 @@ import pandas as pd
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
-from src.prompts.chat_prompts import CHAT_SYSTEM_PROMPT
+from src.prompts.prompt_loader import prompt_loader
 from src.llm_functions.query import sql_generation, generate_sql_query_tool
 from src.llm_functions.plotting import plot_generation, plot_generation_tool
 from src.logging.logger import logger
@@ -23,8 +23,8 @@ def handle_chat_message(
         sql_client: SQLClient,
         ddl_schema: str,
         messages: list[dict[str, Any]],
-        temperature: float = 0.7,
-        max_tokens: int = 4000
+        temperature: float = config.chat.get('chat_temperature', 0.7),
+        max_tokens: int = config.chat.get('max_tokens', 4000)
 ) -> Generator[dict[str, Any], None, None]:
     """
     Handle a chat message with streaming response and function calling.
@@ -47,7 +47,7 @@ def handle_chat_message(
         - plot_path: Path to saved plot image (if applicable)
     """
 
-    max_iterations = 10
+    max_iterations = config.chat.get('max_chat_retries', 10)
     iteration = 0
     tool_was_called_successfully = False  # Track if a tool was called successfully
 
@@ -55,15 +55,7 @@ def handle_chat_message(
     gemini_messages = []
     
     # Add system context as first user message
-    system_context = f"""You have access to a database with the following schema:
-
-```sql
-{ddl_schema}
-```
-
-Use the sql_generation tool to query data or plot_generation tool to create visualizations. 
-
-IMPORTANT: After calling a tool, DO NOT provide additional text responses. The query results or plot will speak for themselves."""
+    system_context = prompt_loader.get_chat_system_context(ddl_schema=ddl_schema)
     
     # Build conversation history
     for msg in messages:
@@ -82,7 +74,7 @@ IMPORTANT: After calling a tool, DO NOT provide additional text responses. The q
                     temperature=temperature,
                     max_output_tokens=max_tokens,
                     tools=tools,
-                    system_instruction=CHAT_SYSTEM_PROMPT + "\n\n" + system_context,
+                    system_instruction=prompt_loader.get_chat_system_prompt() + "\n\n" + system_context,
                     safety_settings=SAFETY_SETTINGS
                 )
             )
@@ -112,7 +104,8 @@ IMPORTANT: After calling a tool, DO NOT provide additional text responses. The q
                             client=client,
                             sql_client=sql_client,
                             ddl_schema=ddl_schema,
-                            user_query=user_query
+                            user_query=user_query,
+                            max_retries=config.sql.get('max_query_attempts', 5)
                         )
                         
                         if result_df is not None and final_error is None:

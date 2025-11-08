@@ -4,6 +4,7 @@ from google.genai.types import (
     SafetySetting,
 )
 
+# Safety settings for the LLM to prevent harmful content generation
 SAFETY_SETTINGS = [
     SafetySetting(
         category=HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
