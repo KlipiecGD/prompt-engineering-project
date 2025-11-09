@@ -8,6 +8,7 @@ import logging
 parent_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
 os.sys.path.insert(0, parent_dir)
 
+
 from src.config.config import config
 from src.client.client_setup import get_client
 from src.logging.logger import logger

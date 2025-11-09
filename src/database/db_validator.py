@@ -442,7 +442,8 @@ class PostgreSQLValidator:
                 'error': str(e)
             }
         
-    ### Functions for approach with SQL generation ###
+    ### Functions for approach with SQL generation 
+
     def execute_sql_queries(
         self, 
         sql_queries: str
@@ -677,6 +678,8 @@ class PostgreSQLValidator:
                 'error_type': 'TransactionError',
                 'error': str(e)
             }, None
+        
+
 
     
         

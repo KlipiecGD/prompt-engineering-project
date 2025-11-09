@@ -381,7 +381,7 @@ def modify_data_with_function_calling_sql(
             
             # Check response structure
             if not response.candidates or not response.candidates[0].content.parts:
-                logger.info(f"Empty or malformed response from LLM")
+                logger.info(f"Empty response from LLM")
                 logger.debug(f"Response content: {response}")
                 return None, False, "Empty response from LLM", None, None
             
@@ -464,7 +464,7 @@ def modify_data_with_function_calling_sql(
             return None, False, f"Function calling error: {str(e)}", {
                 'error_type': 'FunctionCallingError',
                 'error': str(e)
-            }
+            }, None
     
     logger.error(f"Max iterations ({max_iterations}) reached")
-    return None, False, f"Max iterations reached without valid modifications", None
+    return None, False, f"Max iterations reached without valid modifications", None, None

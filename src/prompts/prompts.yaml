@@ -186,7 +186,7 @@ data_generation:
     - If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
 
 # ============================================================================
-# FUNCTION CALLING PROMPTS (JSON-based with validation)
+# FUNCTION CALLING PROMPTS (JSON-based)
 # ============================================================================
 
 function_calling:
@@ -622,3 +622,71 @@ chat:
       Generate Python code using Seaborn and Matplotlib to create the requested visualization.
       A DataFrame named 'df' is already available with the data shown above.
 
+# ===========================================================================
+# RAG PROMPTS
+# ===========================================================================
+rag:
+  sql_modification_prompt: |
+    You are modifying existing data in a PostgreSQL database. The relevant tables are:
+
+    ```sql
+    {relevant_ddl}
+    ```
+
+    Current data in these relevant tables:
+
+    {relevant_data}
+
+    User's modification request: {user_feedback}
+
+    Generate SQL statements (UPDATE, DELETE, INSERT) to implement the changes.
+
+    CRITICAL INSTRUCTIONS:
+    1. Analyze which table(s) need to be modified based on the user's request
+    2. Generate SQL statements (UPDATE, DELETE, INSERT) to implement the changes
+    3. Maintain EXACT data types and formats from the DDL schema
+    4. Preserve referential integrity:
+       - Ensure foreign keys still reference valid primary keys after modifications
+       - Do NOT modify or delete primary key values that are referenced by foreign keys unless you also update/delete the referencing rows
+       - If a modification would break referential integrity, generate additional SQL to fix related tables
+    5. Use proper SQL syntax
+
+    VALIDATION RULES:
+    - NOT NULL columns must have values
+    - UNIQUE constraints must be respected
+    - CHECK constraints must be satisfied
+    - Foreign keys must reference existing primary keys
+    - Date formats must be valid (YYYY-MM-DD)
+    - Numeric values must match precision/scale
+    - Data values must be safe and appropriate
+
+    SQL STATEMENT TYPES YOU CAN USE:
+    - UPDATE table_name SET column = value WHERE condition;
+    - DELETE FROM table_name WHERE condition;
+    - INSERT INTO table_name (columns) VALUES (values);
+
+    Output format - SQL statements separated by semicolons:
+    UPDATE table_name SET column1 = 'value1', column2 = 'value2' WHERE id = 1;
+    INSERT INTO table_name (column1, column2) VALUES ('value1', 'value2');
+    DELETE FROM table_name WHERE condition;
+
+    IMPORTANT: 
+    - Generate only the SQL needed to implement the user's request
+    - Be efficient - use UPDATE instead of DELETE+INSERT when appropriate
+    - Ensure all foreign key relationships remain valid after your changes
+    - Test your logic - make sure the SQL will work with the current data state
+
+    If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
+
+    CRITICAL INSTRUCTION: After generating the SQL modification statements, you must execute them by calling the execute_modification_queries function.
+
+    To call the function, use this exact format:
+    - Function name: execute_modification_queries
+    - Parameter: sql_queries (a string containing SQL statements separated by semicolons)
+
+    DO NOT wrap the function call in print() or any other code.
+    DO NOT use default_api or any prefix.
+    Simply call: execute_modification_queries with the sql_queries parameter.
+
+    If execution fails, analyze the error and regenerate the SQL with corrections.
+    Continue until execution succeeds.

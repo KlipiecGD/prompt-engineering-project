@@ -1,7 +1,6 @@
 from google import genai
 from google.genai.types import GenerateContentConfig, Content, Part
 from typing import Any, Generator
-import pandas as pd
 
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS

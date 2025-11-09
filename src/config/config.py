@@ -45,51 +45,96 @@ class Config:
             return value
         except (KeyError, TypeError):
             return default
-    
+  
     @property
     def model(self) -> dict[str, Any]:
-        """Model configuration."""
+        """
+        Model configuration.
+        Returns:
+            dict[str, Any]: Model configuration dictionary
+        """
         return self._config['model']
     
     @property
     def generation(self) -> dict[str, Any]:
-        """Generation parameters."""
+        """
+        Generation parameters.
+        Returns:
+            dict[str, Any]: Generation parameters dictionary
+        """
         return self._config['generation']
 
     @property
     def chat(self) -> dict[str, Any]:
-        """Chat configuration."""
+        """
+        Chat configuration.
+        Returns:
+            dict[str, Any]: Chat configuration dictionary
+        """
         return self._config['chat']
 
     @property
     def ui(self) -> dict[str, Any]:
-        """User Interface configuration."""
+        """
+        User Interface configuration.
+        Returns:
+            dict[str, Any]: UI configuration dictionary
+        """
         return self._config['ui']
     
     @property
     def limits(self) -> dict[str, Any]:
-        """Token limits and warnings."""
+        """
+        Token limits and warnings.
+        Returns:
+            dict[str, Any]: Token limits and warnings dictionary
+        """
         return self._config['limits']
     
     @property
     def sql(self) -> dict[str, Any]:
-        """SQL generation configuration."""
+        """
+        SQL generation configuration.
+        Returns:
+            dict[str, Any]: SQL generation configuration dictionary
+        """
         return self._config['sql']
     
     @property
     def plots(self) -> dict[str, Any]:
-        """Plots configuration."""
+        """
+        Plots configuration.
+        Returns:
+            dict[str, Any]: Plots configuration dictionary
+        """
         return self._config['plots']
     
     @property
     def feedback(self) -> dict[str, Any]:
-        """Feedback configuration."""
+        """
+        Feedback configuration.
+        Returns:
+            dict[str, Any]: Feedback configuration dictionary
+        """
         return self._config['feedback_messages']
     
     @property
     def vector_database(self) -> dict[str, Any]:
-        """Vector Database configuration."""
+        """
+        Vector Database configuration.
+        Returns:
+            dict[str, Any]: Vector Database configuration dictionary
+        """
         return self._config['vector_database']
+    
+    @property
+    def rag(self) -> dict[str, Any]:
+        """
+        RAG configuration.
+        Returns:
+            dict[str, Any]: RAG configuration dictionary
+        """
+        return self._config['rag']
 
 
 # Create a global config instance
