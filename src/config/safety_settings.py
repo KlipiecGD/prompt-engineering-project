@@ -25,7 +25,7 @@ SAFETY_SETTINGS = [
     SafetySetting(
         category=HarmCategory.HARM_CATEGORY_JAILBREAK,
         threshold=HarmBlockThreshold.BLOCK_ONLY_HIGH,
-    )
+    ),
 ]
 
 # Simple jailbreak patterns

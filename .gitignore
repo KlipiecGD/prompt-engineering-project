@@ -29,6 +29,10 @@ ENV/
 # Generated files
 generated_plots/
 
+# Chroma database
+chromadb/
+chroma_db/
+
 # Other directories/files
 ddl_schemas/
 learning/

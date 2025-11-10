@@ -1,9 +1,9 @@
 def extract_from_markdown(code: str, language: str) -> str:
     """
     Extract code snippet from markdown formatted string.
-    
+
     Args:
-        code (str): Markdown formatted string   
+        code (str): Markdown formatted string
         language (str): Language identifier (e.g., 'python', 'sql')
     Returns:
         str: Extracted code snippet as string

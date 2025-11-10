@@ -9,8 +9,4 @@ location = os.getenv("GCP_LOCATION")
 
 def get_client() -> genai.Client:
     """Initialize and return the Vertex AI client."""
-    return genai.Client(
-        vertexai=True,
-        project=project_id,
-        location=location
-    )
+    return genai.Client(vertexai=True, project=project_id, location=location)

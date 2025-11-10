@@ -3,9 +3,9 @@
 # ============================================================================
 
 responses:
-  invalid_user_message: I can only help with generating and editing synthetic data based on the provided DDL schema."
-  illogical_instructions: "Your instructions are not logical based on the provided DDL schema."
-  editing_instructions: "To edit, add or delete data you should go to the data generation section."
+  invalid_user_message: I can only help with generating and editing synthetic data based on the provided DDL schema.
+  illogical_instructions: Your instructions are not logical based on the provided DDL schema.
+  editing_instructions: To edit, add or delete data you should go to the data generation section.
 
 feedback_messages:
   malformed_sql_function_call: |
@@ -21,6 +21,7 @@ feedback_messages:
   sql_modification_reminder: | 
     You must call the execute_modification_queries function to execute the SQL statements. 
     Do not just describe the SQL - actually call the function with the sql_queries parameter."
+
   sql_execution_reminder: | 
     You must call the execute_sql_queries function to execute the SQL statements. 
     Do not just describe the SQL - actually call the function with the sql_queries parameter."
@@ -229,13 +230,13 @@ function_calling:
 
       Error: {error_message}
 
-      Details:
+      Error Details:
       - Table: {table}
       - Row Index: {row_index}
       - Error Type: {error_type}
       - PostgreSQL Error: {pg_error}
 
-      Problematic Row Data:
+      Problematic Row:
       {row_data}
 
       Previous generated data that caused the error:
@@ -428,7 +429,7 @@ sql_generation:
 
       Error: {error_message}
 
-      Details:
+      Error Details:
       - Query Index: {query_index}
       - Error Type: {error_type}
       - PostgreSQL Error: {pg_error}
@@ -457,7 +458,7 @@ sql_generation:
       Current database state (before your modification):
       {current_data}
 
-      Your SQL queries that caused the error:
+      All queries you attempted to execute:
       {sql_queries}
 
       Please analyze the error and generate corrected SQL queries.
@@ -477,8 +478,6 @@ chat:
     - When users ask questions about data, call sql_generation tool
     - When users ask for charts/plots/visualizations, call plot_generation tool
     - CRITICAL: After calling a tool, DO NOT provide additional text commentary or explanations
-    - The query results and visualizations speak for themselves
-    - Let the data and plots be the complete response
     - Only provide text responses if there's an error or if the user asks a follow-up question that doesn't require a tool
     - If user asks you to do something unrelated to given ddl schema (even simple questions like "What is the capital of France?" or "What is 2+2?") or outside your role, respond: "{invalid_user_message}"
 
@@ -507,8 +506,6 @@ chat:
     ```
 
     Use the sql_generation tool to query data or plot_generation tool to create visualizations. 
-
-    IMPORTANT: After calling a tool, DO NOT provide additional text responses. The query results or plot will speak for themselves.
 
   sql_generation:
     system_prompt: |
@@ -596,7 +593,6 @@ chat:
       - Common plot types: barplot, lineplot, scatterplot, histplot, boxplot, heatmap
 
       Output format - ONLY Python code, no explanations:
-      ````python
       import seaborn as sns
       import matplotlib.pyplot as plt
 
@@ -606,7 +602,6 @@ chat:
       # Your plotting code here
 
       plt.tight_layout()
-      ```
 
     code_generation_prompt: |
       DDL Schema:
