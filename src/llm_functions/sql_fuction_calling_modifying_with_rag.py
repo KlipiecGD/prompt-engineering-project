@@ -92,7 +92,9 @@ def modify_data_with_rag_sql(
             info["table_name"] for info in retrieval_result["table_info"]
         ]
         logger.debug(f"Retrieved tables (original case): {original_table_names}")
-        logger.debug(f"Normalized table names (lowercase): {relevant_table_names_normalized}")
+        logger.debug(
+            f"Normalized table names (lowercase): {relevant_table_names_normalized}"
+        )
 
         if not relevant_ddl_list:
             logger.warning("No relevant tables found. Using full schema.")
@@ -197,7 +199,9 @@ def modify_data_with_rag_sql(
                 function_call = part.function_call
                 logger.info(f"LLM calling: {function_call.name}")
 
-                if function_call.name == config.function_calling_sql.get("modification_name", "execute_sql_modification_queries"):
+                if function_call.name == config.function_calling_sql.get(
+                    "modification_name", "execute_sql_modification_queries"
+                ):
                     sql_queries = function_call.args["sql_queries"]
                     logger.info(f"Executing SQL modification queries...")
                     logger.debug(f"SQL queries:\n{sql_queries}")

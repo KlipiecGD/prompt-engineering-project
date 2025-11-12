@@ -20,8 +20,8 @@ def handle_chat_message(
     sql_client: SQLClient,
     ddl_schema: str,
     messages: list[dict[str, Any]],
-    temperature: float = config.chat.get("chat_temperature", 0.7),
-    max_tokens: int = config.chat.get("max_tokens", 4000),
+    temperature: float,
+    max_tokens: int,
 ) -> Generator[dict[str, Any], None, None]:
     """
     Handle a chat message with streaming response and function calling.
@@ -95,7 +95,9 @@ def handle_chat_message(
                 error_occurred = False
 
                 try:
-                    if function_name == config.function_calling_chat.get("sql_generation_name", "sql_generation"):
+                    if function_name == config.function_calling_chat.get(
+                        "sql_generation_name", "sql_generation"
+                    ):
                         user_query = function_call.args.get("user_query", "")
 
                         # Call sql_generation which handles retries internally
@@ -139,7 +141,9 @@ def handle_chat_message(
 
                             function_response = {"success": False, "error": final_error}
 
-                    elif function_name == config.function_calling_chat.get("plot_generation_name", "plot_generation"):
+                    elif function_name == config.function_calling_chat.get(
+                        "plot_generation_name", "plot_generation"
+                    ):
                         user_query = function_call.args.get("user_query", "")
 
                         # Call plot_generation

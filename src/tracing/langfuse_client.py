@@ -30,7 +30,10 @@ def initialize_langfuse() -> Optional[Langfuse]:
 
     try:
         langfuse_client = Langfuse(
-            public_key=public_key, secret_key=secret_key, base_url=host, timeout=config.tracing.get("timeout_seconds", 15)
+            public_key=public_key,
+            secret_key=secret_key,
+            base_url=host,
+            timeout=config.tracing.get("timeout_seconds", 15),
         )
         logger.info("Langfuse initialized successfully")
         return langfuse_client

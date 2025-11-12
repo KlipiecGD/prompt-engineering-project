@@ -380,8 +380,8 @@ elif st.session_state.page == "talk_to_data":
                         sql_client=sql_client,
                         ddl_schema=st.session_state.ddl_schema,
                         messages=st.session_state.chat_messages,
-                        temperature=0.7,
-                        max_tokens=4000,
+                        temperature=config.chat.get("chat_temperature", 0.7),
+                        max_tokens=config.chat.get("max_tokens", 4000),
                     ):
                         if chunk["type"] == "function_call":
                             # Stream status message character by character

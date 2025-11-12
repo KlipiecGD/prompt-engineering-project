@@ -194,7 +194,7 @@ if st.session_state.page == "data_generation":
                     validator=db_validator,
                     ddl_schema=st.session_state.ddl_schema,
                     user_instructions=prompt_input,
-                    num_rows=config.generation["default_num_rows"],
+                    num_rows=config.generation.get("default_num_rows", 5),
                     temperature=temperature,
                     max_tokens=max_tokens,
                 )
@@ -333,7 +333,7 @@ if st.session_state.page == "data_generation":
                                     temperature=temperature,
                                     max_tokens=max_tokens,
                                     retriever=table_retriever,
-                                    n_tables=config.rag["top_n"],
+                                    n_tables=config.rag.get("top_n", 5),
                                     use_rag=True,
                                 )
 
@@ -528,8 +528,8 @@ elif st.session_state.page == "talk_to_data":
                         sql_client=sql_client,
                         ddl_schema=st.session_state.ddl_schema,
                         messages=st.session_state.chat_messages,
-                        temperature=0.7,
-                        max_tokens=4000,
+                        temperature=config.chat.get("chat_temperature", 0.7),
+                        max_tokens=config.chat.get("max_tokens", 4000),
                     ):
                         if chunk["type"] == "function_call":
                             # Stream status message character by character

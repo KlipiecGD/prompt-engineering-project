@@ -74,7 +74,9 @@ def create_vector_database(
     google_client: genai.Client,
     logger: logging.Logger,
     path: str = config.vector_database["schemas_path"],
-    persist_directory: str = config.vector_database.get("persist_directory", "chroma_db"),
+    persist_directory: str = config.vector_database.get(
+        "persist_directory", "chroma_db"
+    ),
     collection_name: str = config.vector_database.get("collection_name", "tables"),
 ) -> chromadb.api.models.Collection.Collection:
     """
@@ -159,7 +161,7 @@ def test_query(
     collection: chromadb.api.models.Collection.Collection,
     query: str,
     logger: logging.Logger,
-    n_results: int = config.rag.get("top_n", 5)
+    n_results: int = config.rag.get("top_n", 5),
 ) -> None:
     """
     Test the vector database with a sample query

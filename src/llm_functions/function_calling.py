@@ -236,7 +236,9 @@ def generate_synthetic_data_with_function_calling(
 
                 logger.info(f"LLM calling: {function_call.name}")
 
-                if function_call.name == config.function_calling_json.get("generation_name", "validate_synthetic_json_data"):
+                if function_call.name == config.function_calling_json.get(
+                    "generation_name", "validate_synthetic_json_data"
+                ):
                     data_to_validate = dict(function_call.args["data"])
                     logger.info(
                         f"📊 Validating tables: {list(data_to_validate.keys())}"
@@ -451,7 +453,9 @@ def modify_data_with_function_calling(
 
                 logger.info(f"LLM calling: {function_call.name}")
 
-                if function_call.name == config.function_calling_json.get("modification_name", "validate_modified_json_data"):
+                if function_call.name == config.function_calling_json.get(
+                    "modification_name", "validate_modified_json_data"
+                ):
                     modified_tables = dict(function_call.args["modified_tables"])
                     logger.info(
                         f"📊 Validating modifications to: {list(modified_tables.keys())}"

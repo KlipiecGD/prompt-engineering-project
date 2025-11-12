@@ -17,7 +17,9 @@ class TableRetriever:
     def __init__(
         self,
         google_client: genai.Client,
-        chroma_db_path: str = config.vector_database.get("persist_directory", "chroma_db"),
+        chroma_db_path: str = config.vector_database.get(
+            "persist_directory", "chroma_db"
+        ),
         collection_name: str = config.vector_database.get("collection_name", "tables"),
     ) -> None:
         """

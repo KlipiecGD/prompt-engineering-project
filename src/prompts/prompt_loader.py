@@ -611,6 +611,6 @@ class PromptLoader:
             illogical_instructions=self.get_illogical_instructions_message(),
         )
 
-  
+
 # Global instance for easy access
 prompt_loader = PromptLoader()

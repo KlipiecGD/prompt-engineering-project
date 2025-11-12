@@ -135,7 +135,7 @@ class Config:
             dict[str, Any]: RAG configuration dictionary
         """
         return self._config["rag"]
-    
+
     @property
     def tracing(self) -> dict[str, Any]:
         """
@@ -153,7 +153,7 @@ class Config:
             dict[str, Any]: Function Calling configuration dictionary
         """
         return self._config["function_calling"]["json"]
-    
+
     @property
     def function_calling_sql(self) -> dict[str, Any]:
         """
