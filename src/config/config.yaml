@@ -23,6 +23,18 @@ sql:
   max_tokens: 2000
   temperature: 0.3
 
+# Function Calling
+function_calling:
+  json:
+    generation_name: "validate_synthetic_json_data"
+    modification_name: "validate_modified_json_data"
+  sql:
+    generation_name: "execute_sql_generation_queries"
+    modification_name: "execute_sql_modification_queries"
+  chat:
+    plot_generation_name: "plot_generation"
+    sql_generation_name: "sql_generation"
+
 # Token Limits and Warnings
 limits:
   max_data_size_chars: 50000  # Warn if data exceeds this size
@@ -44,3 +56,8 @@ vector_database:
 rag:
   top_n: 5
 
+# Langfuse Tracing
+tracing:
+  timeout_seconds: 15
+  jailbreak_threshold: 0.5
+  match_weight: 0.3

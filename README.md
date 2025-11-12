@@ -66,13 +66,17 @@ project-root/
 │   │   ├── sql_client.py              # PostgreSQL connection for querying
 │   │   └── db_validator.py            # PostgreSQL connection for data generation
 │   ├── prompts/
-│   │   ├── sql_generation_prompts.py  # Data generation system prompts
-│   │   └── chatting_prompts.py        # Natural language query system prompts
+│   │   ├── prompts.yaml               # All prompt templates (YAML)
+│   │   └── prompt_loader.py           # Prompt loading utility
 │   ├── llm_functions/
 │   │   ├── sql_function_calling.py    # Data generation with function calling
 │   │   ├── chat_handler.py            # Main chat conversation handler
 │   │   ├── chat_querying.py           # SQL query generation for chat
 │   │   └── chat_plotting.py           # Visualization generation for chat
+│   ├── vector_database/
+│   │   ├── table_retriever.py         # Table retrieval for context
+│   │   ├── vectorstore.py              # Create vector store from schema
+│   │   └── tables_descriptions/        # Table descriptions in JSON format for context
 │   ├── logging/
 │   │   └── logger.py                  # Application logging setup
 │   └── tracing/

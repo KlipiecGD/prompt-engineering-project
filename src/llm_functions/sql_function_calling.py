@@ -19,7 +19,7 @@ from src.tracing.langfuse_client import trace_llm
 # Function implementations for validation
 
 
-def execute_sql_queries(
+def execute_sql_generation_queries(
     sql_queries: str, validator: PostgreSQLValidator
 ) -> dict[str, Any]:
     """
@@ -41,7 +41,7 @@ def execute_sql_queries(
         }
 
     # Perform execution
-    is_valid, error_message, error_details = validator.execute_sql_queries(sql_queries)
+    is_valid, error_message, error_details = validator.execute_sql_generation_queries(sql_queries)
 
     if is_valid:
         return {"valid": True, "error_message": None, "error_details": None}
@@ -53,7 +53,7 @@ def execute_sql_queries(
         }
 
 
-def execute_modification_queries(
+def execute_sql_modification_queries(
     sql_queries: str, validator: PostgreSQLValidator, current_data: dict[str, Any]
 ) -> dict[str, Any]:
     """
@@ -103,7 +103,7 @@ def execute_modification_queries(
 # Function Declarations for LLM Function Calling
 
 sql_execution_function_declaration = FunctionDeclaration(
-    name="execute_sql_queries",
+    name=config.function_calling_sql.get("generation_name", "execute_sql_generation_queries"),
     description="Executes SQL INSERT queries to populate the database with synthetic data. Validates all constraints and referential integrity.",
     parameters={
         "type": "object",
@@ -118,7 +118,7 @@ sql_execution_function_declaration = FunctionDeclaration(
 )
 
 sql_modification_function_declaration = FunctionDeclaration(
-    name="execute_modification_queries",
+    name=config.function_calling_sql.get("modification_name", "execute_sql_modification_queries"),
     description="Executes SQL modification queries (UPDATE, DELETE, INSERT) to modify existing data. Validates all constraints including foreign keys.",
     parameters={
         "type": "object",
@@ -232,13 +232,13 @@ def generate_synthetic_data_with_function_calling_sql(
 
                 logger.info(f"LLM calling: {function_call.name}")
 
-                if function_call.name == "execute_sql_queries":
+                if function_call.name == config.function_calling_sql.get("generation_name", "execute_sql_generation_queries"):
                     sql_queries = function_call.args["sql_queries"]
                     logger.info(f"Executing SQL queries...")
                     logger.debug(f"SQL: {sql_queries[:200]}...")
 
                     # Call the actual execution function
-                    function_response = execute_sql_queries(sql_queries, validator)
+                    function_response = execute_sql_generation_queries(sql_queries, validator)
 
                     if function_response["valid"]:
                         logger.info("SQL execution successful!")
@@ -446,13 +446,13 @@ def modify_data_with_function_calling_sql(
 
                 logger.info(f"LLM calling: {function_call.name}")
 
-                if function_call.name == "execute_modification_queries":
+                if function_call.name == config.function_calling_sql.get("modification_name", "execute_sql_modification_queries"):
                     sql_queries = function_call.args["sql_queries"]
                     logger.info(f"Executing SQL modification queries...")
                     logger.debug(f"SQL: {sql_queries[:200]}...")
 
                     # Call the actual execution function
-                    function_response = execute_modification_queries(
+                    function_response = execute_sql_modification_queries(
                         sql_queries, validator, current_data
                     )
 

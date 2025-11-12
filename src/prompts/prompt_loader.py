@@ -9,7 +9,7 @@ from src.config.config import config
 class PromptLoader:
     """Loads and manages prompts from YAML configuration file."""
 
-    def __init__(self, yaml_path: str = "src/prompts/prompts.yaml"):
+    def __init__(self, yaml_path: str = "src/prompts/prompts.yaml") -> None:
         """
         Initialize the prompt loader.
 

@@ -6,6 +6,7 @@ from langfuse import Langfuse, observe, get_client
 from dotenv import load_dotenv
 
 from src.logging.logger import logger
+from src.config.config import config
 from src.config.safety_settings import JAILBREAK_PATTERNS
 
 load_dotenv()
@@ -14,7 +15,6 @@ load_dotenv()
 def initialize_langfuse() -> Optional[Langfuse]:
     """
     Initialize Langfuse client instance.
-    Call this once at app startup.
 
     Returns:
         Langfuse client instance or None if credentials not configured
@@ -30,7 +30,7 @@ def initialize_langfuse() -> Optional[Langfuse]:
 
     try:
         langfuse_client = Langfuse(
-            public_key=public_key, secret_key=secret_key, base_url=host, timeout=20
+            public_key=public_key, secret_key=secret_key, base_url=host, timeout=config.tracing.get("timeout_seconds", 15)
         )
         logger.info("Langfuse initialized successfully")
         return langfuse_client
@@ -59,8 +59,8 @@ def detect_jailbreak(text: str) -> tuple[bool, float]:
         if re.search(pattern, text_lower):
             matches += 1
 
-    risk_score = min(matches * 0.3, 1.0)
-    is_jailbreak = risk_score > 0.5
+    risk_score = min(matches * config.tracing.get("match_weight", 0.3), 1.0)
+    is_jailbreak = risk_score > config.tracing.get("jailbreak_threshold", 0.5)
 
     return is_jailbreak, risk_score
 

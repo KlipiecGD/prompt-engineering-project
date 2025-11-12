@@ -19,11 +19,11 @@ feedback_messages:
     Please try again with the correct format.
 
   sql_modification_reminder: | 
-    You must call the execute_modification_queries function to execute the SQL statements. 
+    You must call the execute_sql_modification_queries function to execute the SQL statements. 
     Do not just describe the SQL - actually call the function with the sql_queries parameter."
 
   sql_execution_reminder: | 
-    You must call the execute_sql_queries function to execute the SQL statements. 
+    You must call the execute_sql_generation_queries function to execute the SQL statements. 
     Do not just describe the SQL - actually call the function with the sql_queries parameter."
   
   malformed_function_call_json: |
@@ -32,7 +32,7 @@ feedback_messages:
     IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call.
 
     Call the function directly like this:
-    validate_synthetic_data(data=your_data_dictionary)
+    validate_synthetic_json_data(data=your_data_dictionary)
 
     Please try again with the correct format.
   
@@ -42,18 +42,18 @@ feedback_messages:
     IMPORTANT: Do NOT use print(), default_api, or any wrapper around the function call.
 
     Call the function directly like this:
-    validate_modified_data(modified_tables=your_modified_tables_dictionary)
+    validate_modified_json_data(modified_tables=your_modified_tables_dictionary)
 
     The modified_tables parameter should contain ONLY the tables you modified, with ALL their rows.
 
     Please try again with the correct format.
   
   validation_reminder: |
-    You must call the validate_synthetic_data function to validate the data.
+    You must call the validate_synthetic_json_data function to validate the data.
     Do not just describe the data - actually call the function with the data parameter.
   
   modification_validation_reminder: |
-    You must call the validate_modified_data function to validate the modifications.
+    You must call the validate_modified_json_data function to validate the modifications.
     Do not just describe the modifications - actually call the function with the modified_tables parameter.
 
 defaults:
@@ -194,15 +194,15 @@ function_calling:
   generation_instruction: |
     
 
-    CRITICAL INSTRUCTION: After generating the data, you must validate it by calling the validate_synthetic_data function.
+    CRITICAL INSTRUCTION: After generating the data, you must validate it by calling the validate_synthetic_json_data function.
 
     To call the function, use this exact format:
-    - Function name: validate_synthetic_data
+    - Function name: validate_synthetic_json_data
     - Parameter: data (a dictionary with table names as keys and arrays of records as values)
 
     DO NOT wrap the function call in print() or any other code.
     DO NOT use default_api or any prefix.
-    Simply call: validate_synthetic_data with the data parameter.
+    Simply call: validate_synthetic_json_data with the data parameter.
 
     If validation fails, analyze the error and regenerate the data with corrections.
     Continue until validation passes.
@@ -210,15 +210,15 @@ function_calling:
   modification_instruction: |
     
 
-    CRITICAL INSTRUCTION: After modifying the data, you must validate it by calling the validate_modified_data function.
+    CRITICAL INSTRUCTION: After modifying the data, you must validate it by calling the validate_modified_json_data function.
 
     To call the function, use this exact format:
-    - Function name: validate_modified_data
+    - Function name: validate_modified_json_data
     - Parameter: modified_tables (a dictionary with ONLY the modified table names and their complete data)
 
     DO NOT wrap the function call in print() or any other code.
     DO NOT use default_api or any prefix.
-    Simply call: validate_modified_data with the modified_tables parameter.
+    Simply call: validate_modified_json_data with the modified_tables parameter.
 
     Pass ONLY the tables you modified (with ALL their rows) to the function.
     If validation fails, analyze the error and regenerate with corrections.
@@ -347,15 +347,15 @@ sql_generation:
     Please analyze the schema, identify table dependencies, and generate the SQL INSERT statements.
     If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
 
-    CRITICAL INSTRUCTION: After generating the SQL INSERT statements, you must execute them by calling the execute_sql_queries function.
+    CRITICAL INSTRUCTION: After generating the SQL INSERT statements, you must execute them by calling the execute_sql_generation_queries function.
 
     To call the function, use this exact format:
-    - Function name: execute_sql_queries
+    - Function name: execute_sql_generation_queries
     - Parameter: sql_queries (a string containing SQL INSERT statements separated by semicolons)
 
     DO NOT wrap the function call in print() or any other code.
     DO NOT use default_api or any prefix.
-    Simply call: execute_sql_queries with the sql_queries parameter.
+    Simply call: execute_sql_generation_queries with the sql_queries parameter.
 
     If execution fails, analyze the error and regenerate the SQL with corrections.
     Continue until execution succeeds.
@@ -410,15 +410,15 @@ sql_generation:
 
     If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
 
-    CRITICAL INSTRUCTION: After generating the SQL modification statements, you must execute them by calling the execute_modification_queries function.
+    CRITICAL INSTRUCTION: After generating the SQL modification statements, you must execute them by calling the execute_sql_modification_queries function.
 
     To call the function, use this exact format:
-    - Function name: execute_modification_queries
+    - Function name: execute_sql_modification_queries
     - Parameter: sql_queries (a string containing SQL statements separated by semicolons)
 
     DO NOT wrap the function call in print() or any other code.
     DO NOT use default_api or any prefix.
-    Simply call: execute_modification_queries with the sql_queries parameter.
+    Simply call: execute_sql_modification_queries with the sql_queries parameter.
 
     If execution fails, analyze the error and regenerate the SQL with corrections.
     Continue until execution succeeds.
@@ -673,15 +673,15 @@ rag:
 
     If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
 
-    CRITICAL INSTRUCTION: After generating the SQL modification statements, you must execute them by calling the execute_modification_queries function.
+    CRITICAL INSTRUCTION: After generating the SQL modification statements, you must execute them by calling the execute_sql_modification_queries function.
 
     To call the function, use this exact format:
-    - Function name: execute_modification_queries
+    - Function name: execute_sql_modification_queries
     - Parameter: sql_queries (a string containing SQL statements separated by semicolons)
 
     DO NOT wrap the function call in print() or any other code.
     DO NOT use default_api or any prefix.
-    Simply call: execute_modification_queries with the sql_queries parameter.
+    Simply call: execute_sql_modification_queries with the sql_queries parameter.
 
     If execution fails, analyze the error and regenerate the SQL with corrections.
     Continue until execution succeeds.

@@ -17,8 +17,8 @@ class TableRetriever:
     def __init__(
         self,
         google_client: genai.Client,
-        chroma_db_path: str = config.vector_database["persist_directory"],
-        collection_name: str = config.vector_database["collection_name"],
+        chroma_db_path: str = config.vector_database.get("persist_directory", "chroma_db"),
+        collection_name: str = config.vector_database.get("collection_name", "tables"),
     ) -> None:
         """
         Initialize the table retriever.
@@ -44,7 +44,7 @@ class TableRetriever:
     def retrieve_tables(
         self,
         query: str,
-        n_results: int = config.rag["top_n"],
+        n_results: int = config.rag.get("top_n", 5),
         schema_filter: Optional[str] = None,
     ) -> dict[str, any]:
         """
@@ -121,7 +121,7 @@ class TableRetriever:
     def get_combined_ddl(
         self,
         user_query: str,
-        n_results: int = config.rag["top_n"],
+        n_results: int = config.rag.get("top_n", 5),
         schema_filter: Optional[str] = None,
     ) -> str:
         """

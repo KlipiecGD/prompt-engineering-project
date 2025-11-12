@@ -514,7 +514,7 @@ class PostgreSQLValidator:
 
     ### Functions for approach with SQL generation
 
-    def execute_sql_queries(
+    def execute_sql_generation_queries(
         self, sql_queries: str
     ) -> tuple[bool, Optional[str], Optional[dict]]:
         """

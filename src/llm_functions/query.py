@@ -138,7 +138,7 @@ def _generate_sql_query(
 
 # Function declaration for the main LLM
 generate_sql_query_declaration = FunctionDeclaration(
-    name="sql_generation",
+    name=config.function_calling_chat.get("generation_name", "sql_generation"),
     description="Generate and execute SQL queries to answer questions about the database. The function will automatically retry if there are SQL errors.",
     parameters={
         "type": "object",

@@ -38,3 +38,6 @@ ddl_schemas/
 learning/
 Notes.md
 depreciated/
+
+# Ruff
+.ruff_cache/

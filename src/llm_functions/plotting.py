@@ -235,7 +235,7 @@ def _execute_plot_code(plot_code: str, df: pd.DataFrame) -> Optional[str]:
 
 # Function declaration for the main LLM
 plot_generation_declaration = FunctionDeclaration(
-    name="plot_generation",
+    name=config.function_calling_chat.get("plot_generation_name", "plot_generation"),
     description="Generate data visualizations based on the user's request. Creates charts, graphs, and plots using the database data.",
     parameters={
         "type": "object",

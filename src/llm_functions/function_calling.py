@@ -19,7 +19,7 @@ from src.tracing.langfuse_client import trace_llm
 # Function implementations for validation
 
 
-def validate_synthetic_data(
+def validate_synthetic_json_data(
     data: dict[str, list[dict[str, Any]]], validator: PostgreSQLValidator
 ) -> dict[str, Any]:
     """
@@ -53,7 +53,7 @@ def validate_synthetic_data(
         }
 
 
-def validate_modified_data(
+def validate_modified_json_data(
     modified_tables: dict[str, list[dict[str, Any]]],
     validator: PostgreSQLValidator,
     current_data: dict[str, Any],
@@ -102,7 +102,7 @@ def validate_modified_data(
 # Function Declarations for LLM Function Calling
 
 validation_function_declaration = FunctionDeclaration(
-    name="validate_synthetic_data",
+    name="validate_synthetic_json_data",
     description="Validates generated synthetic data by attempting to insert it into PostgreSQL database. Checks all constraints and verifies referential integrity.",
     parameters={
         "type": "object",
@@ -118,7 +118,7 @@ validation_function_declaration = FunctionDeclaration(
 )
 
 modification_validation_function_declaration = FunctionDeclaration(
-    name="validate_modified_data",
+    name="validate_modified_json_data",
     description="Validates modified data by updating it in the PostgreSQL database. Must include ALL rows for each modified table, not just changed rows. Checks all constraints including foreign keys to unchanged tables using deferred constraints.",
     parameters={
         "type": "object",
@@ -236,14 +236,14 @@ def generate_synthetic_data_with_function_calling(
 
                 logger.info(f"LLM calling: {function_call.name}")
 
-                if function_call.name == "validate_synthetic_data":
+                if function_call.name == config.function_calling_json.get("generation_name", "validate_synthetic_json_data"):
                     data_to_validate = dict(function_call.args["data"])
                     logger.info(
                         f"📊 Validating tables: {list(data_to_validate.keys())}"
                     )
 
                     # Call the actual validation function
-                    function_response = validate_synthetic_data(
+                    function_response = validate_synthetic_json_data(
                         data_to_validate, validator
                     )
 
@@ -451,14 +451,14 @@ def modify_data_with_function_calling(
 
                 logger.info(f"LLM calling: {function_call.name}")
 
-                if function_call.name == "validate_modified_data":
+                if function_call.name == config.function_calling_json.get("modification_name", "validate_modified_json_data"):
                     modified_tables = dict(function_call.args["modified_tables"])
                     logger.info(
                         f"📊 Validating modifications to: {list(modified_tables.keys())}"
                     )
 
                     # Call the actual validation function
-                    function_response = validate_modified_data(
+                    function_response = validate_modified_json_data(
                         modified_tables, validator, current_data
                     )
 
