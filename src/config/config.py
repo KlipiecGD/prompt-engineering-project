@@ -171,6 +171,15 @@ class Config:
             dict[str, Any]: Function Calling configuration dictionary
         """
         return self._config["function_calling"]["chat"]
+    
+    @property
+    def schema_conversion(self) -> dict[str, Any]:
+        """
+        Schema Conversion configuration.
+        Returns:
+            dict[str, Any]: Schema Conversion configuration dictionary
+        """
+        return self._config["schema_conversion"]
 
 
 # Create a global config instance

@@ -23,6 +23,14 @@ sql:
   max_tokens: 2000
   temperature: 0.3
 
+# DDL Schema Conversion
+schema_conversion:
+  max_tokens: 3000
+  temperature: 0.2
+  top_p: 0.95
+  top_k: 40
+  max_retries: 5
+
 # Function Calling
 function_calling:
   json:
@@ -50,7 +58,6 @@ vector_database:
   persist_directory: "src/vector_database/chroma_db"
   embedding_model: "gemini-embedding-001"
   collection_name: "table_schemas"
-  schemas_path: "src/vector_database/tables_descriptions/"
 
 # RAG
 rag:

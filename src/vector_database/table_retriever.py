@@ -1,14 +1,10 @@
 import chromadb
 from google import genai
 from typing import Optional
-import os
-
-# parent_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
-# os.sys.path.insert(0, parent_dir)
 
 from src.logging.logger import logger
 from src.config.config import config
-from src.vector_database.vectorstore import get_google_embedding
+from src.vector_database.vectorstore import get_google_embedding, detect_schema_from_ddl
 
 
 class TableRetriever:
@@ -20,7 +16,6 @@ class TableRetriever:
         chroma_db_path: str = config.vector_database.get(
             "persist_directory", "chroma_db"
         ),
-        collection_name: str = config.vector_database.get("collection_name", "tables"),
     ) -> None:
         """
         Initialize the table retriever.
@@ -28,34 +23,61 @@ class TableRetriever:
         Args:
             google_client (genai.Client): Google GenAI client for embeddings
             chroma_db_path (str): Path to ChromaDB persistent storage
-            collection_name (str): Name of the ChromaDB collection
         """
         self.google_client = google_client
         self.chroma_db_path = chroma_db_path
-        self.collection_name = collection_name
 
         # Initialize ChromaDB client
         try:
             self.client = chromadb.PersistentClient(path=chroma_db_path)
-            self.collection = self.client.get_collection(name=collection_name)
-            logger.info(f"Connected to ChromaDB collection: {collection_name}")
+            logger.info(f"Connected to ChromaDB at: {chroma_db_path}")
         except Exception as e:
             logger.error(f"Failed to connect to ChromaDB: {e}")
             raise
 
+    def get_collection_for_schema(self, ddl_schema: str) -> Optional[chromadb.api.models.Collection.Collection]:
+        """
+        Get the appropriate ChromaDB collection based on the DDL schema.
+        
+        Args:
+            ddl_schema (str): The DDL schema string
+            
+        Returns:
+            ChromaDB collection or None if not found
+        """
+        # Detect which schema this DDL belongs to
+        schema_name = detect_schema_from_ddl(ddl_schema)
+        collection_name = f"tables_{schema_name}"
+        
+        try:
+            collection = self.client.get_collection(name=collection_name)
+            logger.info(f"Using collection: {collection_name} for schema: {schema_name}")
+            return collection
+        except Exception as e:
+            logger.error(f"Failed to get collection '{collection_name}': {e}")
+            
+            # Try to list available collections
+            try:
+                available_collections = self.client.list_collections()
+                logger.info(f"Available collections: {[c.name for c in available_collections]}")
+            except Exception as list_error:
+                logger.error(f"Could not list collections: {list_error}")
+            
+            return None
+
     def retrieve_tables(
         self,
         query: str,
-        n_results: int = config.rag.get("top_n", 5),
-        schema_filter: Optional[str] = None,
+        ddl_schema: str,
+        n_results: int = config.rag.get("top_n", 5)
     ) -> dict[str, any]:
         """
         Retrieve relevant table DDLs based on user query.
 
         Args:
             query (str): User's natural language query
+            ddl_schema (str): The DDL schema to determine which collection to use
             n_results (int): Number of tables to retrieve
-            schema_filter (Optional[str]): Optional schema name to filter results
 
         Returns:
             Dictionary containing:
@@ -63,22 +85,30 @@ class TableRetriever:
             - table_info: List of dicts with table metadata
             - distances: Similarity distances
             - table_names_normalized: List of lowercase table names
+            - schema_name: The detected schema name
         """
         logger.info(f"Retrieving relevant tables for query: '{query}'")
+
+        # Get the appropriate collection based on the DDL schema
+        collection = self.get_collection_for_schema(ddl_schema)
+        
+        if collection is None:
+            logger.error("No collection available for retrieval")
+            return {
+                "ddl_schemas": [],
+                "table_info": [],
+                "distances": [],
+                "table_names_normalized": [],
+                "schema_name": None,
+            }
 
         # Generate embedding for the query
         query_embedding = get_google_embedding(client=self.google_client, text=query)
 
-        # Build where clause for filtering if schema_filter provided
-        where_clause = None
-        if schema_filter:
-            where_clause = {"schema_name": schema_filter}
-
         # Query ChromaDB
-        results = self.collection.query(
+        results = collection.query(
             query_embeddings=[query_embedding],
             n_results=n_results,
-            where=where_clause,
             include=["documents", "metadatas", "distances"],
         )
 
@@ -89,6 +119,7 @@ class TableRetriever:
                 "table_info": [],
                 "distances": [],
                 "table_names_normalized": [],
+                "schema_name": collection.metadata.get("schema_name"),
             }
 
         # Extract DDL statements and metadata
@@ -107,7 +138,7 @@ class TableRetriever:
             )
             table_names_normalized.append(metadata["table_name"].lower())
 
-        logger.info(f"Retrieved {len(ddl_schemas)} relevant tables:")
+        logger.info(f"Retrieved {len(ddl_schemas)} relevant tables from collection '{collection.name}':")
         for info in table_info:
             logger.info(
                 f"  - {info['schema_name']}.{info['table_name']} (distance: {info['distance']:.4f})"
@@ -118,26 +149,27 @@ class TableRetriever:
             "table_info": table_info,
             "distances": results["distances"][0],
             "table_names_normalized": table_names_normalized,
+            "schema_name": collection.metadata.get("schema_name"),
         }
 
     def get_combined_ddl(
         self,
         user_query: str,
+        ddl_schema: str,
         n_results: int = config.rag.get("top_n", 5),
-        schema_filter: Optional[str] = None,
     ) -> str:
         """
         Get combined DDL string of relevant tables.
 
         Args:
             user_query (str): User's natural language query
+            ddl_schema (str): The DDL schema to determine which collection to use
             n_results (int): Number of tables to retrieve
-            schema_filter: Optional schema name to filter results
 
         Returns:
             Combined DDL string with all relevant table definitions
         """
-        result = self.retrieve_tables(user_query, n_results, schema_filter)
+        result = self.retrieve_tables(user_query, ddl_schema, n_results)
 
         if not result["ddl_schemas"]:
             return ""
@@ -150,53 +182,3 @@ class TableRetriever:
             combined_ddl.append("")
 
         return "\n".join(combined_ddl)
-
-    def retrieve_all_tables_from_schema(self, schema_name: Optional[str] = None) -> str:
-        """
-        Retrieve all tables from a specific schema or from all schemas (non-RAG mode).
-        Useful when you want the complete schema without filtering.
-
-        Args:
-            schema_name (str): Name of the schema, if None retrieves from all schemas
-
-        Returns:
-            str: Combined DDL string of all tables in the schema
-        """
-        try:
-            # Build where clause based on schema_name
-            where_clause = {"schema_name": schema_name} if schema_name else None
-
-            # Get all documents matching the criteria
-            results = self.collection.get(where=where_clause, include=["metadatas"])
-
-            if not results["metadatas"]:
-                if schema_name:
-                    logger.warning(f"No tables found for schema: {schema_name}")
-                else:
-                    logger.warning("No tables found in the collection")
-                return ""
-
-            # Combine all DDLs
-            combined_ddl = []
-            for metadata in results["metadatas"]:
-                combined_ddl.append(
-                    f"-- Table: {metadata['schema_name']}.{metadata['table_name']}"
-                )
-                combined_ddl.append(metadata["table_ddl"])
-                combined_ddl.append("")
-
-            if schema_name:
-                logger.info(
-                    f"Retrieved {len(results['metadatas'])} tables from schema: {schema_name}"
-                )
-            else:
-                logger.info(
-                    f"Retrieved {len(results['metadatas'])} tables from all schemas"
-                )
-
-            return "\n".join(combined_ddl)
-
-        except Exception as e:
-            error_msg = f"schema {schema_name}" if schema_name else "all schemas"
-            logger.error(f"Failed to retrieve tables from {error_msg}: {e}")
-            return ""

@@ -819,6 +819,30 @@ class PostgreSQLValidator:
                 {"error_type": "TransactionError", "error": str(e)},
                 None,
             )
+    
+    def drop_all_tables(self) -> tuple[bool, Optional[str]]:
+        """
+        Drop all tables in the public schema.
+
+        Returns:
+            tuple: Tuple of (success: bool, error_message: Optional[str])
+        """
+        try:
+            self.cursor.execute("""
+                SELECT tablename FROM pg_tables 
+                WHERE schemaname = 'public'
+            """)
+            tables = self.cursor.fetchall()
+
+            for table in tables:
+                self.cursor.execute(f"DROP TABLE IF EXISTS {table[0]} CASCADE")
+
+            self.conn.commit()
+            logger.info("All tables dropped successfully.")
+            return True, None
+        except Exception as e:
+            self.conn.rollback()
+            return False, str(e)
 
 
 def get_postgresql_validator() -> PostgreSQLValidator:

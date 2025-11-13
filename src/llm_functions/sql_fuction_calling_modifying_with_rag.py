@@ -80,14 +80,19 @@ def modify_data_with_rag_sql(
         logger.info(
             f"Using RAG to retrieve {n_tables} relevant tables for modification..."
         )
+        # Pass ddl_schema to retriever to determine which collection to use
         retrieval_result = retriever.retrieve_tables(
-            query=user_feedback, n_results=n_tables
+            query=user_feedback,
+            ddl_schema=ddl_schema,
+            n_results=n_tables
         )
 
         relevant_ddl_list = retrieval_result["ddl_schemas"]
         relevant_table_names_normalized = retrieval_result["table_names_normalized"]
+        schema_name = retrieval_result.get("schema_name")
 
-        # Log original table names from metadata for debugging
+        # Log retrieval info
+        logger.info(f"Using schema: {schema_name}")
         original_table_names = [
             info["table_name"] for info in retrieval_result["table_info"]
         ]
@@ -105,8 +110,6 @@ def modify_data_with_rag_sql(
             relevant_ddl = "\n\n".join(relevant_ddl_list)
 
             # Filter current_data using normalized (lowercase) table names
-            # current_data keys are lowercase (e.g., 'companies')
-            # relevant_table_names_normalized are also lowercase (e.g., 'companies')
             relevant_data = {}
             for normalized_name in relevant_table_names_normalized:
                 # Find matching key in current_data (case-insensitive)

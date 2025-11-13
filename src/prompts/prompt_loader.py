@@ -571,6 +571,14 @@ class PromptLoader:
         """
         return self.get_response("editing_instructions")
 
+    def get_no_conversion_needed_message(self) -> str:
+        """
+        Get the no conversion needed response.
+        Returns:
+            str: No conversion needed message
+        """
+        return self.get_response("no_conversion_needed")
+
     def get_malformed_sql_function_call_feedback(self) -> str:
         """
         Get the malformed SQL function call feedback.
@@ -617,6 +625,66 @@ class PromptLoader:
             relevant_data=relevant_data,
             user_feedback=user_feedback,
             illogical_instructions=self.get_illogical_instructions_message(),
+        )
+    
+    # =======================================================================
+    # SCHEMA CONVERSION
+    # =======================================================================
+    def get_schema_conversion_system_prompt(self) -> str:
+        """
+        Get the system prompt for schema conversion.
+
+        Returns:
+            str: Formatted system prompt
+        """
+        return self._prompts["schema_conversion"]["system_prompt"].format(
+            no_conversion_needed=self.get_no_conversion_needed_message()
+        )
+    
+    def get_schema_conversion_prompt(self, ddl_schema: str) -> str:
+        """
+        Get the schema conversion prompt.
+
+        Args:
+            ddl_schema (str): The DDL schema
+
+        Returns:
+            str: Formatted prompt
+        """
+        return self._prompts["schema_conversion"]["conversion_prompt"].format(
+            ddl_schema=ddl_schema
+        )
+
+    def get_schema_conversion_prompt_with_feedback(self, ddl_schema: str, error_message: str) -> str:
+        """
+        Get the schema conversion prompt with feedback from previous attempt.
+
+        Args:
+            ddl_schema (str): The DDL schema
+            error_message (str): Error message from previous conversion attempt
+
+        Returns:
+            str: Formatted prompt
+        """
+        return self._prompts["schema_conversion"]["conversion_prompt_with_feedback"].format(
+            ddl_schema=ddl_schema,
+            error_message=error_message
+        )
+    
+    def get_schema_conversion_prompt_with_exception(self, ddl_schema: str, exception_message: str) -> str:
+        """
+        Get the schema conversion prompt with exception feedback from previous attempt.
+
+        Args:
+            ddl_schema (str): The DDL schema
+            exception_message (str): Exception message from previous conversion attempt
+
+        Returns:
+            str: Formatted prompt
+        """
+        return self._prompts["schema_conversion"]["conversion_prompt_with_exceptions"].format(
+            ddl_schema=ddl_schema,
+            exception_message=exception_message
         )
 
 

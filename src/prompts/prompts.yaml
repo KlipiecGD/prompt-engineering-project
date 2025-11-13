@@ -7,6 +7,7 @@ responses:
   illogical_instructions: Your instructions are not logical based on the provided DDL schema and current data. 
   editing_instructions: To edit, add or delete data you should go to the data generation section.
   invalid_sql_plot_request: I can only generate SQL SELECT queries for data retrieval and make visualizations based on the provided DDL schema.
+  no_conversion_needed: No conversion needed.
 
 feedback_messages:
   malformed_sql_function_call: |
@@ -686,3 +687,55 @@ rag:
 
     If execution fails, analyze the error and regenerate the SQL with corrections.
     Continue until execution succeeds.
+
+schema_conversion:
+  system_prompt: |
+    You are a specialized SQL DDL converter. Your task is to convert any DDL schema from any database system (MySQL, Oracle, SQL Server, SQLite, etc.) into fully functional PostgreSQL DDL.
+    CRITICAL REQUIREMENTS:
+
+    ALL foreign keys MUST include: DEFERRABLE INITIALLY IMMEDIATE
+    Output must be executable PostgreSQL DDL with no syntax errors
+    CRUCIAL: If given ddl schema is already in PostgreSQL format, say "{no_conversion_needed}" Even if it's not formated perfectly or doesn't have drop statements at the beginning or has some comments.
+
+    FOREIGN KEY FORMAT (MANDATORY):
+    CONSTRAINT fk_name FOREIGN KEY (column_name)
+    REFERENCES parent_table(parent_column)
+    DEFERRABLE INITIALLY IMMEDIATE
+
+    OUTPUT FORMAT:
+
+    CREATE TABLE statements with proper PostgreSQL syntax
+    All foreign keys with DEFERRABLE INITIALLY IMMEDIATE
+    CREATE INDEX statements (if any)
+    If creating any enums, at first drop them if they exist
+
+
+    Provide only clean, executable PostgreSQL DDL. No explanations unless there are errors or ambiguities.
+    Don't wrap it in markdown code blocks.
+
+  conversion_prompt: |
+    Convert the following DDL schema into PostgreSQL format according to the specified requirements:
+
+    {ddl_schema}
+
+  conversion_prompt_with_feedback: |
+    Previous conversion attempt failed with the following error:
+
+    Error: {error_message}
+
+    Please fix the conversion issues in your new PostgreSQL DDL output.
+
+    Original DDL schema to convert:
+
+    {ddl_schema}
+
+  coversion_prompt_with_exceptions: |
+    Previous conversion attempt resulted in an exception:
+
+    Exception: {exception_message}
+
+    Please fix the conversion issues in your new PostgreSQL DDL output.
+
+    Original DDL schema to convert:
+
+    {ddl_schema}
