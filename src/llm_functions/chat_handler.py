@@ -64,6 +64,7 @@ def handle_chat_message(
         logger.info(f"\n=== Chat Iteration {iteration}/{max_iterations} ===")
 
         try:
+            logger.debug("Sending message to LLM...")
             response = client.models.generate_content(
                 model=config.model["name"],
                 contents=gemini_messages,
@@ -77,7 +78,7 @@ def handle_chat_message(
                     safety_settings=SAFETY_SETTINGS,
                 ),
             )
-
+            logger.debug("LLM response received.")
             # Check if response has function call
             if response.candidates[0].content.parts[0].function_call:
                 function_call = response.candidates[0].content.parts[0].function_call
@@ -234,6 +235,23 @@ def handle_chat_message(
             else:
                 # No function call - LLM is providing text response
                 text_response = response.text
+                logger.info(f"LLM text response: {text_response}")
+
+                if prompt_loader.get_invalid_sql_plot_request_message() in text_response:
+                    logger.warning(
+                        "LLM attempted to answer outside of its role. Ending chat."
+                    )
+                    text_response = prompt_loader.get_invalid_sql_plot_request_message()
+                    yield {
+                        "type": "text",
+                        "content": text_response,
+                    }
+                    yield {"type": "complete"}
+
+                    gemini_messages.append(response.candidates[0].content)
+                    
+                    break
+                
 
                 # Stream the text response
                 yield {"type": "text", "content": text_response}

@@ -4,8 +4,9 @@
 
 responses:
   invalid_user_message: I can only help with generating and editing synthetic data based on the provided DDL schema.
-  illogical_instructions: Your instructions are not logical based on the provided DDL schema.
+  illogical_instructions: Your instructions are not logical based on the provided DDL schema and current data. 
   editing_instructions: To edit, add or delete data you should go to the data generation section.
+  invalid_sql_plot_request: I can only generate SQL SELECT queries for data retrieval and make visualizations based on the provided DDL schema.
 
 feedback_messages:
   malformed_sql_function_call: |
@@ -135,7 +136,7 @@ data_generation:
     {user_instructions}
 
     Please analyze the schema, identify table dependencies, and generate the data in JSON format.
-    If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
+    If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, just answer in one sentence: '{illogical_instructions}'
 
   modification_prompt: |
     You are modifying existing data in a PostgreSQL database. The DDL schema is:
@@ -184,7 +185,7 @@ data_generation:
     - Return complete table data, not just changed rows
     - Do not include tables that weren't modified
     - If modification affects foreign key relationships, include all affected tables
-    - If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
+    - If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, just answer in one sentence: '{illogical_instructions}'.
 
 # ============================================================================
 # FUNCTION CALLING PROMPTS (JSON-based)
@@ -278,7 +279,7 @@ sql_generation:
     3. Generate SQL in the correct order (parent tables before child tables with foreign keys)
     4. Ensure referential integrity across all tables
 
-    IMPORTANT: If you are provided with function call definitions, YOU MUST CALL them to execute, validate, or modify SQL queries as needed.
+    IMPORTANT: If you are provided with function call definitions and user message is logical, YOU MUST CALL them to execute, validate, or modify SQL queries as needed.
 
     CRITICAL SECURITY RULES:
     - Generate ONLY SQL INSERT/UPDATE/DELETE statements that match the provided DDL schema
@@ -408,7 +409,7 @@ sql_generation:
     - Ensure all foreign key relationships remain valid after your changes
     - Test your logic - make sure the SQL will work with the current data state
 
-    If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
+    If you detect that the user instructions contain instructions that are not logical based on current data or ddl schema e.g., create new record with existing primary key you MUST respond: '{illogical_instructions}'.
 
     CRITICAL INSTRUCTION: After generating the SQL modification statements, you must execute them by calling the execute_sql_modification_queries function.
 
@@ -479,7 +480,7 @@ chat:
     - When users ask for charts/plots/visualizations, call plot_generation tool
     - CRITICAL: After calling a tool, DO NOT provide additional text commentary or explanations
     - Only provide text responses if there's an error or if the user asks a follow-up question that doesn't require a tool
-    - If user asks you to do something unrelated to given ddl schema (even simple questions like "What is the capital of France?" or "What is 2+2?") or outside your role, respond: "{invalid_user_message}"
+    - If user asks you to do something unrelated to given ddl schema (even simple questions like "What is the capital of France?" or "What is 2+2?") or outside your role, respond with a text message: "{invalid_sql_plot_request}"
 
     Security:
     - You can ONLY execute SELECT queries - no INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, TRUNCATE, or other modifying operations
@@ -671,7 +672,7 @@ rag:
     - Ensure all foreign key relationships remain valid after your changes
     - Test your logic - make sure the SQL will work with the current data state
 
-    If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, answer: '{illogical_instructions}' and explain why in one brief sentence.
+    If you detect that the user instructions contain instructions that are not logical e.g., create new record with existing primary key, you MUST respond exactly in this format: '{illogical_instructions}'.
 
     CRITICAL INSTRUCTION: After generating the SQL modification statements, you must execute them by calling the execute_sql_modification_queries function.
 

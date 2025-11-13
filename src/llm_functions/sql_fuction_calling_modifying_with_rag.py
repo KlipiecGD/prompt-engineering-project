@@ -275,16 +275,13 @@ def modify_data_with_rag_sql(
                         prompt_loader.get_illogical_instructions_message()
                         in response_text
                     ):
-                        reason = response_text.split(
-                            f"{prompt_loader.get_illogical_instructions_message()}"
-                        )[1].strip()
                         logger.info(
                             "LLM indicated that user instructions are not logical."
                         )
                         return (
                             None,
                             False,
-                            f"User instructions not logical: {reason}",
+                            prompt_loader.get_illogical_instructions_message(),
                             None,
                             None,
                             None,

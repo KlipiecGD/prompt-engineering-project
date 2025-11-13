@@ -415,7 +415,7 @@ class PromptLoader:
         """
         return self._prompts["chat"]["system_prompt"].format(
             editing_instructions=self.get_editing_instructions_message(),
-            invalid_user_message=self.get_invalid_user_message(),
+            invalid_sql_plot_request=self.get_invalid_sql_plot_request_message(),
         )
 
     def get_chat_system_context(self, ddl_schema: str) -> str:
@@ -554,6 +554,14 @@ class PromptLoader:
             str: Illogical instructions message
         """
         return self.get_response("illogical_instructions")
+
+    def get_invalid_sql_plot_request_message(self) -> str:
+        """
+        Get the invalid SQL plot request response.
+        Returns:
+            str: Invalid SQL plot request message
+        """
+        return self.get_response("invalid_sql_plot_request")
 
     def get_editing_instructions_message(self) -> str:
         """
