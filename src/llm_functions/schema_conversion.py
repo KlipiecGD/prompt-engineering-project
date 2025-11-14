@@ -36,27 +36,29 @@ def convert_schema(ddl_schema: str) -> tuple[str, bool]:
         iteration += 1
         logger.info(f"Schema conversion attempt {iteration} of {max_iterations}.")
 
-        response = client.models.generate_content(
-            model=config.model['name'],
-            contents=conversion_prompt,
-            config=GenerateContentConfig(
-                temperature=config.schema_conversion['temperature'],
-                max_output_tokens=config.schema_conversion['max_tokens'],
-                top_p=config.schema_conversion['top_p'],
-                top_k=config.schema_conversion['top_k'],
-                system_instruction=system_prompt
-        )
-        )
-
-        if prompt_loader.get_no_conversion_needed_message().strip().lower() in response.text.strip().lower():
-            logger.info("DDL schema is already in PostgreSQL format. No conversion needed.")
-            return ddl_schema, False
-        
         try:
+            response = client.models.generate_content(
+                model=config.model['name'],
+                contents=conversion_prompt,
+                config=GenerateContentConfig(
+                    temperature=config.schema_conversion['temperature'],
+                    max_output_tokens=config.schema_conversion['max_tokens'],
+                    top_p=config.schema_conversion['top_p'],
+                    top_k=config.schema_conversion['top_k'],
+                    system_instruction=system_prompt
+            )
+            )
+
+            if prompt_loader.get_no_conversion_needed_message().strip().lower() in response.text.strip().lower():
+                logger.info("DDL schema is already in PostgreSQL format. No conversion needed.")
+                return ddl_schema, False
+            
+            # Try to validate the converted schema
             success, error_message = db_validator.create_schema_from_ddl(response.text.strip())
             if success:
                 logger.info("DDL schema converted and validated successfully.")
-                db_validator.drop_tables_from_schema(response.text.strip())
+                # Clean up: drop all tables after successful validation
+                db_validator.drop_all_tables()
                 logger.info("Temporary tables dropped after validation.")
                 return response.text.strip(), True
             else:
@@ -64,11 +66,9 @@ def convert_schema(ddl_schema: str) -> tuple[str, bool]:
                 conversion_prompt = prompt_loader.get_schema_conversion_prompt_with_feedback(
                     ddl_schema, error_message
                 )
+                
         except Exception as e:
-            logger.error(f"Exception during validation: {str(e)}. Retrying conversion...")
+            logger.error(f"Exception during LLM call or validation: {str(e)}. Retrying conversion...")
             conversion_prompt = prompt_loader.get_schema_conversion_prompt_with_exception(
                 ddl_schema, str(e)
             )
-
-    logger.error("Maximum conversion attempts reached. Conversion failed.")
-    return None, True

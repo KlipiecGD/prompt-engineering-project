@@ -67,6 +67,7 @@ class PostgreSQLValidator:
     def create_schema_from_ddl(self, ddl_schema: str) -> tuple[bool, Optional[str]]:
         """
         Create database schema from DDL.
+        Drops ALL existing tables before creating the new schema.
 
         Args:
             ddl_schema (str): DDL schema string
@@ -75,19 +76,15 @@ class PostgreSQLValidator:
             tuple: Tuple of (success: bool, error_message: Optional[str])
         """
         try:
-            # Drop existing tables first
-            self.cursor.execute("""
-                SELECT tablename FROM pg_tables 
-                WHERE schemaname = 'public'
-            """)
-            tables = self.cursor.fetchall()
+            # Drop ALL tables to ensure clean slate
+            success, error_msg = self.drop_all_tables()
+            if not success:
+                return False, f"Failed to drop existing tables: {error_msg}"
 
-            for table in tables:
-                self.cursor.execute(f"DROP TABLE IF EXISTS {table[0]} CASCADE")
-
-            # Execute DDL
+            # Execute DDL to create new schema
             self.cursor.execute(ddl_schema)
             self.conn.commit()
+            logger.info("Schema created successfully from DDL")
             return True, None
         except Exception as e:
             self.conn.rollback()
@@ -821,6 +818,30 @@ class PostgreSQLValidator:
                 None,
             )
     
+    def drop_all_tables(self) -> tuple[bool, Optional[str]]:
+        """
+        Drop all tables in the public schema.
+
+        Returns:
+            tuple: Tuple of (success: bool, error_message: Optional[str])
+        """
+        try:
+            self.cursor.execute("""
+                SELECT tablename FROM pg_tables 
+                WHERE schemaname = 'public'
+            """)
+            tables = self.cursor.fetchall()
+
+            for table in tables:
+                self.cursor.execute(f'DROP TABLE IF EXISTS "{table[0]}" CASCADE')
+
+            self.conn.commit()
+            logger.info(f"Dropped all {len(tables)} table(s) from public schema.")
+            return True, None
+        except Exception as e:
+            self.conn.rollback()
+            return False, str(e)
+
     def drop_tables_from_schema(self, ddl_schema: str) -> tuple[bool, Optional[str]]:
         """
         Drop only tables that exist in the provided DDL schema (case-insensitive).

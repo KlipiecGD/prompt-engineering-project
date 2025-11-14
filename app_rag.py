@@ -16,7 +16,6 @@ from src.llm_functions.chat_handler import handle_chat_message
 from src.database.db_validator import get_postgresql_validator
 from src.database.sql_client import get_sql_client
 from src.logging.logger import logger
-from src.llm_functions.schema_conversion import convert_schema
 
 
 # Initialize client (cached to avoid recreating)
@@ -68,9 +67,6 @@ if "generated_data" not in st.session_state:
 if "ddl_schema" not in st.session_state:
     st.session_state.ddl_schema = None
 
-if "original_schema" not in st.session_state:
-    st.session_state.original_schema = None
-
 if "is_valid" not in st.session_state:
     st.session_state.is_valid = False
 
@@ -88,9 +84,6 @@ if "modification_status" not in st.session_state:
 
 if "schema_upload_status" not in st.session_state:
     st.session_state.schema_upload_status = None
-
-if "schema_conversion_status" not in st.session_state:
-    st.session_state.schema_conversion_status = None
 
 
 st.set_page_config(page_title="Data Assistant", layout="wide")
@@ -126,19 +119,9 @@ if st.session_state.page == "data_generation":
             )
             if uploaded_file is not None:
                 new_schema = uploaded_file.read().decode("utf-8")
-                # Only process if it's a different schema than what we've already processed
-                if st.session_state.original_schema != new_schema:
-                    # Convert schema to PostgreSQL format
-                    with st.spinner("Converting schema to PostgreSQL format..."):
-                        converted_schema, was_converted = convert_schema(new_schema)
-                        st.session_state.original_schema = new_schema  # Store original
-                        st.session_state.ddl_schema = converted_schema  # Store converted
-                        st.session_state.schema_upload_status = True
-                        st.session_state.schema_conversion_status = {
-                            "converted": was_converted,
-                            "message": "Schema converted to PostgreSQL format" if was_converted 
-                                      else "Schema already in PostgreSQL format"
-                        }
+                if st.session_state.ddl_schema != new_schema:
+                    st.session_state.ddl_schema = new_schema
+                    st.session_state.schema_upload_status = True
 
         with col2:
             st.caption("Supported formats: SQL, JSON")
@@ -151,20 +134,6 @@ if st.session_state.page == "data_generation":
             with col_btn:
                 if st.button("✕", key="close_schema", help="Dismiss"):
                     st.session_state.schema_upload_status = None
-                    st.rerun()
-
-        # Display dismissible schema conversion status
-        if st.session_state.schema_conversion_status:
-            col_msg, col_btn = st.columns([10, 1])
-            with col_msg:
-                conversion_info = st.session_state.schema_conversion_status
-                if conversion_info["converted"]:
-                    st.info(f"ℹ️ {conversion_info['message']}")
-                else:
-                    st.info(f"ℹ️ {conversion_info['message']} - no changes needed")
-            with col_btn:
-                if st.button("✕", key="close_conversion", help="Dismiss"):
-                    st.session_state.schema_conversion_status = None
                     st.rerun()
 
         st.markdown("---")
