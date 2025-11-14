@@ -74,15 +74,6 @@ class Config:
         return self._config["chat"]
 
     @property
-    def ui(self) -> dict[str, Any]:
-        """
-        User Interface configuration.
-        Returns:
-            dict[str, Any]: UI configuration dictionary
-        """
-        return self._config["ui"]
-
-    @property
     def limits(self) -> dict[str, Any]:
         """
         Token limits and warnings.
@@ -146,15 +137,6 @@ class Config:
         return self._config["tracing"]
 
     @property
-    def function_calling_json(self) -> dict[str, Any]:
-        """
-        Function Calling configuration.
-        Returns:
-            dict[str, Any]: Function Calling configuration dictionary
-        """
-        return self._config["function_calling"]["json"]
-
-    @property
     def function_calling_sql(self) -> dict[str, Any]:
         """
         Function Calling configuration.
@@ -171,15 +153,6 @@ class Config:
             dict[str, Any]: Function Calling configuration dictionary
         """
         return self._config["function_calling"]["chat"]
-    
-    @property
-    def schema_conversion(self) -> dict[str, Any]:
-        """
-        Schema Conversion configuration.
-        Returns:
-            dict[str, Any]: Schema Conversion configuration dictionary
-        """
-        return self._config["schema_conversion"]
 
 
 # Create a global config instance

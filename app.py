@@ -4,10 +4,11 @@ import time
 
 from src.config.config import config
 from src.client.client_setup import get_client
+from src.tracing.langfuse_client import initialize_langfuse
 from src.llm_functions.function_calling import (
-    generate_synthetic_data_with_function_calling,
-    modify_data_with_function_calling,
+    modify_data_with_rag_sql, generate_synthetic_data_with_function_calling_sql
 )
+from src.vector_database.table_retriever import TableRetriever
 from src.llm_functions.chat_handler import handle_chat_message
 from src.database.db_validator import get_postgresql_validator
 from src.database.sql_client import get_sql_client
@@ -32,9 +33,26 @@ def initialize_sql_client():
     return get_sql_client()
 
 
+# Initialize Langfuse once at app startup
+@st.cache_resource
+def initialize_langfuse_client():
+    return initialize_langfuse()
+
+
+# Initialize table retriever for RAG
+@st.cache_resource
+def initialize_table_retriever():
+    return TableRetriever(
+        google_client=client,
+        chroma_db_path=config.vector_database["persist_directory"],
+    )
+
+
 client = initialize_client()
 db_validator = initialize_db_validator()
 sql_client = initialize_sql_client()
+langfuse_client = initialize_langfuse_client()
+table_retriever = initialize_table_retriever()
 
 # Initialize session state
 if "page" not in st.session_state:
@@ -54,6 +72,15 @@ if "chat_history" not in st.session_state:
 
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = []
+
+if "generation_status" not in st.session_state:
+    st.session_state.generation_status = None
+
+if "modification_status" not in st.session_state:
+    st.session_state.modification_status = None
+
+if "schema_upload_status" not in st.session_state:
+    st.session_state.schema_upload_status = None
 
 
 st.set_page_config(page_title="Data Assistant", layout="wide")
@@ -87,12 +114,24 @@ if st.session_state.page == "data_generation":
                 "📤 Upload DDL Schema",
                 label_visibility="collapsed",
             )
-            if uploaded_file:
-                st.session_state.ddl_schema = uploaded_file.read().decode("utf-8")
-                st.success("Schema uploaded!")
+            if uploaded_file is not None:
+                new_schema = uploaded_file.read().decode("utf-8")
+                if st.session_state.ddl_schema != new_schema:
+                    st.session_state.ddl_schema = new_schema
+                    st.session_state.schema_upload_status = True
 
         with col2:
             st.caption("Supported formats: SQL, JSON")
+
+        # Display dismissible schema upload status
+        if st.session_state.schema_upload_status:
+            col_msg, col_btn = st.columns([10, 1])
+            with col_msg:
+                st.success("✅ Schema uploaded successfully!")
+            with col_btn:
+                if st.button("✕", key="close_schema", help="Dismiss"):
+                    st.session_state.schema_upload_status = None
+                    st.rerun()
 
         st.markdown("---")
 
@@ -125,6 +164,10 @@ if st.session_state.page == "data_generation":
             width=250,
             disabled=not st.session_state.ddl_schema,
         ):
+            # Clear previous statuses when generating new data
+            st.session_state.generation_status = None
+            st.session_state.modification_status = None
+
             if not db_validator:
                 st.error(
                     "Database validator is unavailable. Please check the connection configuration."
@@ -142,12 +185,12 @@ if st.session_state.page == "data_generation":
                 f"LLM is iteratively generating and self-validating data..."
             ):
                 # Generate data with function calling
-                result_tuple = generate_synthetic_data_with_function_calling(
+                result_tuple = generate_synthetic_data_with_function_calling_sql(
                     client=client,
                     validator=db_validator,
                     ddl_schema=st.session_state.ddl_schema,
                     user_instructions=prompt_input,
-                    num_rows=config.generation["default_num_rows"],
+                    num_rows=config.generation.get("default_num_rows", 5),
                     temperature=temperature,
                     max_tokens=max_tokens,
                 )
@@ -160,30 +203,71 @@ if st.session_state.page == "data_generation":
 
             if generated_data and is_valid:
                 st.session_state.generated_data = generated_data
-                st.success(
-                    f"✅ Generated {len(generated_data)} tables! Data passed PostgreSQL validation."
-                )
+                st.session_state.generation_status = {
+                    "type": "success",
+                    "message": f"✅ Generated {len(generated_data)} tables! Data passed PostgreSQL validation.",
+                }
+                st.rerun()
             elif generated_data and not is_valid:
-                st.warning(
-                    f"⚠️ Data generated but failed validation after LLM attempts."
-                )
-                st.error(f"Last Error: {error_message}")
+                st.session_state.generation_status = {
+                    "type": "warning",
+                    "message": f"⚠️ Data generated but failed validation after LLM attempts.",
+                    "error_message": error_message,
+                    "error_details": error_details,
+                }
+                st.rerun()
+            else:
+                st.session_state.generation_status = {
+                    "type": "error",
+                    "message": f"❌ Failed to generate data. Please check your schema and try again. Consider more tokens or a different prompt.",
+                    "error_message": error_message,
+                    "error_details": error_details,
+                }
+                st.rerun()
+
+        # Display dismissible generation status
+        if st.session_state.generation_status:
+            status = st.session_state.generation_status
+
+            if status["type"] == "success":
+                col_msg, col_btn = st.columns([10, 1])
+                with col_msg:
+                    st.success(status["message"])
+                with col_btn:
+                    if st.button("✕", key="close_generation", help="Dismiss"):
+                        st.session_state.generation_status = None
+                        st.rerun()
+
+            elif status["type"] == "warning":
+                col_msg, col_btn = st.columns([10, 1])
+                with col_msg:
+                    st.warning(status["message"])
+                with col_btn:
+                    if st.button("✕", key="close_generation", help="Dismiss"):
+                        st.session_state.generation_status = None
+                        st.rerun()
+                st.error(f"Last Error: {status.get('error_message', '')}")
                 st.markdown("---")
                 st.markdown("**Detailed Validation Error:**")
                 with st.expander("View Error Details", expanded=True):
-                    st.json(error_details)
+                    st.json(status.get("error_details", {}))
                 st.info(
                     "💡 The LLM tried multiple times but couldn't fix all validation errors."
                 )
-            else:
-                st.error(
-                    f"❌ Failed to generate data. Please check your schema and try again. Consider more tokens or a different prompt."
-                )
-                if error_message:
-                    st.error(f"Error: {error_message}")
-                if error_details:
+
+            elif status["type"] == "error":
+                col_msg, col_btn = st.columns([10, 1])
+                with col_msg:
+                    st.error(status["message"])
+                with col_btn:
+                    if st.button("✕", key="close_generation", help="Dismiss"):
+                        st.session_state.generation_status = None
+                        st.rerun()
+                if status.get("error_message"):
+                    st.error(f"Error: {status['error_message']}")
+                if status.get("error_details"):
                     with st.expander("View Error Details", expanded=True):
-                        st.json(error_details)
+                        st.json(status["error_details"])
 
     st.markdown("")
 
@@ -219,6 +303,9 @@ if st.session_state.page == "data_generation":
                 with submit_col:
                     if st.button("✏️ Submit", type="primary", width="stretch"):
                         if modification_feedback:
+                            # Clear previous modification status when starting new modification
+                            st.session_state.modification_status = None
+
                             if not db_validator:
                                 st.error("Database validator is unavailable.")
                                 st.stop()
@@ -227,37 +314,94 @@ if st.session_state.page == "data_generation":
                                 "🤖 LLM is analyzing, modifying, and validating data..."
                             ):
                                 # Modify data with function calling
-                                updated_data, is_valid, error_message, error_details = (
-                                    modify_data_with_function_calling(
-                                        client=client,
-                                        validator=db_validator,
-                                        ddl_schema=st.session_state.ddl_schema,
-                                        user_feedback=modification_feedback,
-                                        temperature=temperature,
-                                        max_tokens=max_tokens,
-                                    )
+                                (
+                                    updated_data,
+                                    is_updated_valid,
+                                    error_message,
+                                    error_details,
+                                    modified_tables,
+                                    relevant_tables_found,
+                                ) = modify_data_with_rag_sql(
+                                    client=client,
+                                    validator=db_validator,
+                                    ddl_schema=st.session_state.ddl_schema,
+                                    user_feedback=modification_feedback,
+                                    temperature=temperature,
+                                    max_tokens=max_tokens,
+                                    retriever=table_retriever,
+                                    n_tables=config.rag.get("top_n", 5),
+                                    use_rag=config.rag.get('use_rag', True),
                                 )
 
-                                if updated_data and is_valid:
+                                if updated_data and is_updated_valid:
                                     st.session_state.generated_data = updated_data
-                                    st.success(
-                                        f"✅ Data modified and validated successfully!"
+
+                                    # Format table names for display
+                                    tables_str = (
+                                        ", ".join(modified_tables)
+                                        if modified_tables
+                                        else "unknown tables"
                                     )
+
+                                    st.session_state.modification_status = {
+                                        "type": "success",
+                                        "message": f"✅ Data modified and validated successfully!",
+                                        "modified_tables": modified_tables,
+                                        "relevant_tables_found": relevant_tables_found,
+                                    }
                                     st.rerun()
                                 else:
-                                    st.error(
-                                        "❌ Failed to apply modifications after validation."
-                                    )
-                                    if error_message:
-                                        st.error(f"Error: {error_message}")
-                                    if error_details:
-                                        with st.expander(
-                                            "View Error Details", expanded=True
-                                        ):
-                                            st.json(error_details)
-                                    st.info(
-                                        "💡 Original data is still displayed. The LLM couldn't fix all validation errors."
-                                    )
+                                    st.session_state.modification_status = {
+                                        "type": "error",
+                                        "message": "❌ Failed to apply modifications after validation.",
+                                        "error_message": error_message,
+                                        "error_details": error_details,
+                                    }
+                                    st.rerun()
+
+                # Display dismissible modification status
+                if st.session_state.modification_status:
+                    mod_status = st.session_state.modification_status
+                    if mod_status["type"] == "success":
+                        col_msg, col_btn = st.columns([10, 1])
+                        with col_msg:
+                            modified_tables = mod_status.get("modified_tables", [])
+                            relevant_tables = mod_status.get(
+                                "relevant_tables_found", []
+                            )
+                            if modified_tables:
+                                tables_str = ", ".join(modified_tables)
+                                st.success(
+                                    f"{mod_status['message']} Modified tables: **{tables_str}**"
+                                )
+                            else:
+                                st.success(mod_status["message"])
+                            if relevant_tables:
+                                relevant_str = ", ".join(relevant_tables)
+                                st.info(
+                                    f"ℹ️ Relevant tables found by RAG: **{relevant_str}**"
+                                )
+                        with col_btn:
+                            if st.button("✕", key="close_modification", help="Dismiss"):
+                                st.session_state.modification_status = None
+                                st.rerun()
+
+                    elif mod_status["type"] == "error":
+                        col_msg, col_btn = st.columns([10, 1])
+                        with col_msg:
+                            st.error(mod_status["message"])
+                        with col_btn:
+                            if st.button("✕", key="close_modification", help="Dismiss"):
+                                st.session_state.modification_status = None
+                                st.rerun()
+                        if mod_status.get("error_message"):
+                            st.error(f"Error: {mod_status['error_message']}")
+                        if mod_status.get("error_details"):
+                            with st.expander("View Error Details", expanded=True):
+                                st.json(mod_status["error_details"])
+                        st.info(
+                            "💡 Original data is still displayed. The LLM couldn't fix all validation errors."
+                        )
 
         else:
             # Show placeholder when no data is generated

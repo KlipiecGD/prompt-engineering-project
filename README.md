@@ -1,11 +1,11 @@
-# Synthetic Data Generation & Natural Language Querying with Gemini AI
+# Synthetic Data Generation & Natural Language Querying with Gemini 
 
-A conversational AI application that combines synthetic data generation with natural language database querying, powered by Google's Gemini AI through Vertex AI.
+A conversational AI application that combines synthetic data generation with natural language database querying, powered by Google's Gemini through Vertex AI.
 
 ## 🎯 Overview
 
 This project provides two main functionalities:
-1. **Synthetic Data Generation** - Generate realistic database records from DDL schemas using AI
+1. **Synthetic Data Generation** - Generate and modify realistic database records from DDL schemas using AI
 2. **Natural Language Querying** - Query your database using plain English and get SQL results with visualizations
 
 ### Key Technologies
@@ -14,6 +14,7 @@ This project provides two main functionalities:
 - **Database**: PostgreSQL
 - **Observability**: Langfuse for tracing and monitoring
 - **Visualization**: Seaborn/Matplotlib
+- **Vector Database**: Chroma for schema context retrieval
 
 ## ✨ Features
 
@@ -24,8 +25,9 @@ This project provides two main functionalities:
 - **Configurable Parameters**: Adjust temperature and other generation settings
 - **Table Preview**: Review generated data for each table before saving
 - **Iterative Refinement**: Modify specific tables with natural language feedback
-- **Function Calling**: LLM generates and executes SQL INSERT statements directly
+- **Function Calling**: LLM generates and executes SQL statements directly
 - **Validation**: Automatic constraint validation with iterative error correction
+- **Modification Support**: Refine existing data with new instructions (retrieve relevant tables using RAG)
 
 **⚠️ Schema Requirements:**
 - DDL schemas must be written in **PostgreSQL syntax**
@@ -57,7 +59,7 @@ This project provides two main functionalities:
 project-root/
 ├── src/
 │   ├── client/
-│   │   └── gemini_client.py           # Gemini API client setup
+│   │   └── client_setup.py           # Gemini API client setup
 │   ├── config/
 │   │   ├── config.yaml                # Model configuration (YAML)
 │   │   ├── config.py                  # Model configuration loader
@@ -69,86 +71,31 @@ project-root/
 │   │   ├── prompts.yaml               # All prompt templates (YAML)
 │   │   └── prompt_loader.py           # Prompt loading utility
 │   ├── llm_functions/
-│   │   ├── sql_function_calling.py    # Data generation with function calling
+│   │   ├── function_calling.py        # Data generation with function calling
 │   │   ├── chat_handler.py            # Main chat conversation handler
 │   │   ├── chat_querying.py           # SQL query generation for chat
-│   │   └── chat_plotting.py           # Visualization generation for chat
+│   │   ├── chat_plotting.py           # Visualization generation for chat
+│   │   └── response_postprocessing.py # Post-process LLM responses
 │   ├── vector_database/
 │   │   ├── table_retriever.py         # Table retrieval for context
-│   │   ├── vectorstore.py              # Create vector store from schema
-│   │   └── tables_descriptions/        # Table descriptions in JSON format for context
+│   │   ├── vectorstore.py             # Create vector store from schema
+│   │   └── tables_descriptions/       # Table descriptions in JSON format for context
 │   ├── logging/
 │   │   └── logger.py                  # Application logging setup
 │   └── tracing/
 │       └── langfuse_client.py         # Langfuse observability integration
-├── ui/
-│   └── app.py                         # Main Streamlit application
-├── ddl_schemas/                       # Sample DDL schema files
-│   └── example_schema.sql             # Example PostgreSQL schema
-├── generated_plots/                   # Generated visualizations storage
+├── app.py                             # Main Streamlit application
+├── ddl_schemas/                       # DDL schemas to use (in correct format)
+├── documentation/                     # Project evolution info
 ├── .env                               # Environment variables (not in repo)
 ├── .gitignore                         # Git ignore file
-├── requirements.txt                   # Python dependencies
-├── Dockerfile                         # Docker configuration
-├── docker-compose.yml                 # Docker Compose configuration
-├── .dockerignore                      # Docker ignore file
+├── requirements.txt                   # Python dependencies           
 └── README.md                          # Project documentation
-```
 
+```
 ## 🚀 Setup
 
-### 🧩 Option 1 — Run with Docker 
-
-#### Prerequisites
-- Docker Desktop installed and running
-- Local PostgreSQL instance running and accessible
-- Google Cloud SDK authenticated (`gcloud auth application-default login`)
-
-#### Steps
-
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd <project-directory>
-    ```
-
-2. **Create a `.env` file** in the project root:
-
-   ```env
-   POSTGRES_HOST=host.docker.internal
-   POSTGRES_PORT=5432
-   POSTGRES_DB=your_database
-   POSTGRES_USER=your_user
-   POSTGRES_PASSWORD=your_password
-
-   GCP_PROJECT_ID=your-gcp-project-id
-   GCP_LOCATION=us-central1
-
-   LANGFUSE_PUBLIC_KEY=your_public_key
-   LANGFUSE_SECRET_KEY=your_secret_key
-   LANGFUSE_HOST=https://cloud.langfuse.com
-   ```
-
-3. **Build the image**
-
-   ```bash
-   docker compose build
-   ```
-
-4. **Run the container**
-
-   ```bash
-   docker compose up
-   ```
-
-5. **Access the app**
-   [http://localhost:8501](http://localhost:8501)
-
----
-
-### ⚙️ Option 2 — Run Locally (Without Docker)
-
-#### Prerequisites
+### Prerequisites
 
 * Python 3.12+
 * PostgreSQL database
@@ -195,10 +142,21 @@ project-root/
 
 5. **Ensure PostgreSQL is running**
 
-6. **Run the application**
+6. **Set up vector database (Chroma)**
+
+   Run the following script to create the vector store from table descriptions:
 
    ```bash
-   streamlit run ui/app.py
+   python src/vector_database/vectorstore.py
+   ```
+   **❗️IMPORTANT❗️**
+
+    If you want to use RAG for data modification, make sure that in `src/vector_database/tables_descriptions/` you have JSON files describing each table in your schema. If you want to use your own ddl schema and don't want to write descriptions, you may disable RAG in `config.yaml` by setting `use_rag = False`. Then you don't need to create the vector store.
+
+7. **Run the application**
+
+   ```bash
+   streamlit run app.py
    ```
 
 Access at [http://localhost:8501](http://localhost:8501)
@@ -212,7 +170,7 @@ Access at [http://localhost:8501](http://localhost:8501)
 2. Upload your DDL schema file (`.sql`, `.txt`, or `.ddl`)
    - **Important**: Ensure foreign keys are defined as DEFERRABLE INITIALLY IMMEDIATE for schemas with circular dependencies
 3. (Optional) Add custom instructions for data characteristics
-4. Adjust generation parameters (temperature, number of tokens allowed, etc.)
+4. Adjust generation parameters (temperature, number of tokens allowed)
 5. Click **Generate Data** to create synthetic data
 6. Review the generated data in table previews
 7. Modify specific tables by entering refinement prompts and clicking **Submit**
@@ -267,12 +225,7 @@ DEFERRABLE INITIALLY IMMEDIATE;
 
 ### Evolution of Implementation
 
-The project architecture evolved through several iterations:
-
-1. **Initial Version**: LLM generated JSON data displayed in UI only
-2. **Database Integration**: Added PostgreSQL validation and storage
-3. **Function Calling**: Implemented iterative validation with function calling
-4. **SQL Generation** (Current): LLM generates SQL queries directly - most efficient and reliable approach
+The project architecture evolved through several iterations. If you want to see the previous versions, check the `documentation/evolution_of_implementation` folder for detailed explanations.
 
 ### Current Architecture
 
@@ -289,6 +242,23 @@ PostgreSQL Execution & Validation
 Error Feedback Loop (if needed)
     ↓
 Success → Data Stored
+```
+
+**Data modification**
+```
+User Input (Refinement Instructions)
+    ↓
+Table Retriever (RAG)
+    ↓
+Gemini AI (Function Calling)
+    ↓
+SQL UPDATE/INSERT/DELETE Generation
+    ↓
+PostgreSQL Execution & Validation
+    ↓
+Error Feedback Loop (if needed)
+    ↓
+Success → Data Updated
 ```
 
 **Natural Language Querying:**
@@ -308,7 +278,7 @@ Streamed Response
 
 ### Model Parameters
 
-Adjust in `src/config/config.py`:
+You can adjust in `src/config/config.py` for example:
  - model:
    - name: `gemini-2.5-flash`
  - generation:

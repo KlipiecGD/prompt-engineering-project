@@ -35,41 +35,44 @@ class TableRetriever:
             logger.error(f"Failed to connect to ChromaDB: {e}")
             raise
 
-    def get_collection_for_schema(self, ddl_schema: str) -> Optional[chromadb.api.models.Collection.Collection]:
+    def get_collection_for_schema(
+        self, ddl_schema: str
+    ) -> Optional[chromadb.api.models.Collection.Collection]:
         """
         Get the appropriate ChromaDB collection based on the DDL schema.
-        
+
         Args:
             ddl_schema (str): The DDL schema string
-            
+
         Returns:
             ChromaDB collection or None if not found
         """
         # Detect which schema this DDL belongs to
         schema_name = detect_schema_from_ddl(ddl_schema)
         collection_name = f"tables_{schema_name}"
-        
+
         try:
             collection = self.client.get_collection(name=collection_name)
-            logger.info(f"Using collection: {collection_name} for schema: {schema_name}")
+            logger.info(
+                f"Using collection: {collection_name} for schema: {schema_name}"
+            )
             return collection
         except Exception as e:
             logger.error(f"Failed to get collection '{collection_name}': {e}")
-            
+
             # Try to list available collections
             try:
                 available_collections = self.client.list_collections()
-                logger.info(f"Available collections: {[c.name for c in available_collections]}")
+                logger.info(
+                    f"Available collections: {[c.name for c in available_collections]}"
+                )
             except Exception as list_error:
                 logger.error(f"Could not list collections: {list_error}")
-            
+
             return None
 
     def retrieve_tables(
-        self,
-        query: str,
-        ddl_schema: str,
-        n_results: int = config.rag.get("top_n", 5)
+        self, query: str, ddl_schema: str, n_results: int = config.rag.get("top_n", 5)
     ) -> dict[str, any]:
         """
         Retrieve relevant table DDLs based on user query.
@@ -91,7 +94,7 @@ class TableRetriever:
 
         # Get the appropriate collection based on the DDL schema
         collection = self.get_collection_for_schema(ddl_schema)
-        
+
         if collection is None:
             logger.error("No collection available for retrieval")
             return {
@@ -138,7 +141,9 @@ class TableRetriever:
             )
             table_names_normalized.append(metadata["table_name"].lower())
 
-        logger.info(f"Retrieved {len(ddl_schemas)} relevant tables from collection '{collection.name}':")
+        logger.info(
+            f"Retrieved {len(ddl_schemas)} relevant tables from collection '{collection.name}':"
+        )
         for info in table_info:
             logger.info(
                 f"  - {info['schema_name']}.{info['table_name']} (distance: {info['distance']:.4f})"

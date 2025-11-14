@@ -5,8 +5,8 @@ from typing import Any, Generator
 from src.config.config import config
 from src.config.safety_settings import SAFETY_SETTINGS
 from src.prompts.prompt_loader import prompt_loader
-from src.llm_functions.query import sql_generation, generate_sql_query_tool
-from src.llm_functions.plotting import plot_generation, plot_generation_tool
+from src.llm_functions.chat_query import sql_generation, generate_sql_query_tool
+from src.llm_functions.chat_plotting import plot_generation, plot_generation_tool
 from src.logging.logger import logger
 from src.database.sql_client import SQLClient
 from src.tracing.langfuse_client import trace_llm
@@ -237,7 +237,10 @@ def handle_chat_message(
                 text_response = response.text
                 logger.info(f"LLM text response: {text_response}")
 
-                if prompt_loader.get_invalid_sql_plot_request_message() in text_response:
+                if (
+                    prompt_loader.get_invalid_sql_plot_request_message()
+                    in text_response
+                ):
                     logger.warning(
                         "LLM attempted to answer outside of its role. Ending chat."
                     )
@@ -249,9 +252,8 @@ def handle_chat_message(
                     yield {"type": "complete"}
 
                     gemini_messages.append(response.candidates[0].content)
-                    
+
                     break
-                
 
                 # Stream the text response
                 yield {"type": "text", "content": text_response}

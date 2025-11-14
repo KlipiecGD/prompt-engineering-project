@@ -43,7 +43,11 @@ def load_schema_file(json_file_path: str) -> dict:
     return schema
 
 
-def get_all_schema_files(path: str = config.vector_database.get("schemas_path", "src/vector_database/tables_descriptions/")) -> list[str]:
+def get_all_schema_files(
+    path: str = config.vector_database.get(
+        "schemas_path", "src/vector_database/tables_descriptions/"
+    ),
+) -> list[str]:
     """
     Get all schema JSON file paths
     Args:
@@ -51,11 +55,7 @@ def get_all_schema_files(path: str = config.vector_database.get("schemas_path", 
     Returns:
         list[str]: List of JSON file paths
     """
-    return [
-        os.path.join(path, f) 
-        for f in os.listdir(path) 
-        if f.endswith(".json")
-    ]
+    return [os.path.join(path, f) for f in os.listdir(path) if f.endswith(".json")]
 
 
 def create_document_text(table: dict) -> str:
@@ -92,11 +92,13 @@ def create_collection_for_schema(
         chromadb.api.models.Collection.Collection: ChromaDB collection with embedded schemas
     """
     schema_name = schema_data["schema_name"]
-    
+
     # Delete existing collection if it exists
     try:
         chroma_client.get_collection(name=collection_name)
-        logger.info(f"Collection '{collection_name}' already exists. Deleting and recreating...")
+        logger.info(
+            f"Collection '{collection_name}' already exists. Deleting and recreating..."
+        )
         chroma_client.delete_collection(name=collection_name)
     except:
         pass
@@ -106,8 +108,8 @@ def create_collection_for_schema(
         name=collection_name,
         metadata={
             "description": f"Database table schemas for {schema_name}",
-            "schema_name": schema_name
-        }
+            "schema_name": schema_name,
+        },
     )
 
     tables = schema_data["tables"]
@@ -150,21 +152,24 @@ def create_collection_for_schema(
 
     # Add all documents to ChromaDB
     collection.add(
-        documents=documents,
-        metadatas=metadatas,
-        ids=ids,
-        embeddings=embeddings
+        documents=documents, metadatas=metadatas, ids=ids, embeddings=embeddings
     )
 
-    logger.info(f"Successfully created collection '{collection_name}' with {len(tables)} tables")
+    logger.info(
+        f"Successfully created collection '{collection_name}' with {len(tables)} tables"
+    )
     return collection
 
 
 def create_all_vector_databases(
     google_client: genai.Client,
     logger: logging.Logger,
-    schemas_path: str = config.vector_database.get("schemas_path", "src/vector_database/tables_descriptions/"),
-    persist_directory: str = config.vector_database.get("persist_directory", "chroma_db"),
+    schemas_path: str = config.vector_database.get(
+        "schemas_path", "src/vector_database/tables_descriptions/"
+    ),
+    persist_directory: str = config.vector_database.get(
+        "persist_directory", "chroma_db"
+    ),
 ) -> dict[str, str]:
     """
     Create ChromaDB vector databases for all schema JSON files.
@@ -181,7 +186,7 @@ def create_all_vector_databases(
     """
     # Initialize ChromaDB with persistence
     chroma_client = chromadb.PersistentClient(path=persist_directory)
-    
+
     # Get all schema files
     schema_files = get_all_schema_files(schemas_path)
     logger.info(f"Found {len(schema_files)} schema files")
@@ -196,10 +201,10 @@ def create_all_vector_databases(
         # Load schema data
         schema_data = load_schema_file(schema_file)
         schema_name = schema_data["schema_name"]
-        
+
         # Create collection name (e.g., "tables_companies", "tables_library")
         collection_name = f"tables_{schema_name}"
-        
+
         # Create collection for this schema
         create_collection_for_schema(
             google_client=google_client,
@@ -208,7 +213,7 @@ def create_all_vector_databases(
             schema_data=schema_data,
             collection_name=collection_name,
         )
-        
+
         # Store mapping
         schema_to_collection[schema_name] = collection_name
 
@@ -226,34 +231,53 @@ def create_all_vector_databases(
 def detect_schema_from_ddl(ddl_schema: str) -> str:
     """
     Detect which schema the DDL belongs to by parsing table names or schema references.
-    
+
     Args:
         ddl_schema (str): The DDL schema string
-        
+
     Returns:
         str: Detected schema name (e.g., 'companies', 'library', 'restaurants')
     """
     ddl_lower = ddl_schema.lower()
-    
+
     # Define keywords/patterns for each schema
     schema_patterns = {
-        "companies": ["companies", "departments", "employees", "projects", "employee_projects"],
-        "library": ["authors", "publishers", "books", "library_branches", "library_members", "book_inventory"],
-        "restaurants": ["restaurants", "customers", "orders", "menu", "delivery_drivers"]
+        "companies": [
+            "companies",
+            "departments",
+            "employees",
+            "projects",
+            "employee_projects",
+        ],
+        "library": [
+            "authors",
+            "publishers",
+            "books",
+            "library_branches",
+            "library_members",
+            "book_inventory",
+        ],
+        "restaurants": [
+            "restaurants",
+            "customers",
+            "orders",
+            "menu",
+            "delivery_drivers",
+        ],
     }
-    
+
     # Count matches for each schema
     schema_scores = {}
     for schema_name, keywords in schema_patterns.items():
         score = sum(1 for keyword in keywords if keyword in ddl_lower)
         schema_scores[schema_name] = score
-    
+
     # Return schema with highest score
     detected_schema = max(schema_scores.items(), key=lambda x: x[1])
-    
+
     if detected_schema[1] > 0:
         return detected_schema[0]
-    
+
     # Default to first available schema if no match
     logger.warning("Could not detect schema from DDL. Defaulting to 'companies'")
     return "companies"
@@ -264,7 +288,7 @@ def test_query(
     collection: chromadb.api.models.Collection.Collection,
     query: str,
     logger: logging.Logger,
-    n_results: int = config.rag.get("top_n", 5)
+    n_results: int = config.rag.get("top_n", 5),
 ) -> None:
     """
     Test the vector database with a sample query
@@ -311,23 +335,24 @@ if __name__ == "__main__":
     # Create all vector databases (one collection per schema)
     schema_mapping = create_all_vector_databases(google_client, logger)
 
-    # Test with each schema
-    chroma_client = chromadb.PersistentClient(
-        path=config.vector_database["persist_directory"]
-    )
+    # Uncomment below to test the vector databases
+    # Test with each schema 
+    # chroma_client = chromadb.PersistentClient(
+    #     path=config.vector_database["persist_directory"]
+    # )
 
-    # Test library schema
-    logger.info("\n" + "=" * 60)
-    logger.info("TESTING LIBRARY SCHEMA")
-    logger.info("=" * 60)
-    library_collection = chroma_client.get_collection(name="tables_library")
-    sample_query = "Show me employees with ids lower than 3"
-    test_query(google_client, library_collection, sample_query, logger)
+    # # Test library schema
+    # logger.info("\n" + "=" * 60)
+    # logger.info("TESTING LIBRARY SCHEMA")
+    # logger.info("=" * 60)
+    # library_collection = chroma_client.get_collection(name="tables_library")
+    # sample_query = "Show me employees with ids lower than 3"
+    # test_query(google_client, library_collection, sample_query, logger)
 
-    # Test companies schema
-    logger.info("\n" + "=" * 60)
-    logger.info("TESTING COMPANIES SCHEMA")
-    logger.info("=" * 60)
-    companies_collection = chroma_client.get_collection(name="tables_companies")
-    sample_query = "Show me all projects with their budgets"
-    test_query(google_client, companies_collection, sample_query, logger)
+    # # Test companies schema
+    # logger.info("\n" + "=" * 60)
+    # logger.info("TESTING COMPANIES SCHEMA")
+    # logger.info("=" * 60)
+    # companies_collection = chroma_client.get_collection(name="tables_companies")
+    # sample_query = "Show me all projects with their budgets"
+    # test_query(google_client, companies_collection, sample_query, logger)

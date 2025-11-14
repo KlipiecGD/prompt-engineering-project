@@ -33,11 +33,12 @@ generated_plots/
 chromadb/
 chroma_db/
 
-# Other directories/files
-ddl_schemas/
+# Ruff
+.ruff_cache/
+
+# Other directories/files stored locally
 learning/
 Notes.md
 depreciated/
+older_versions/
 
-# Ruff
-.ruff_cache/
