@@ -695,7 +695,7 @@ schema_conversion:
 
     ALL foreign keys MUST include: DEFERRABLE INITIALLY IMMEDIATE
     Output must be executable PostgreSQL DDL with no syntax errors
-    CRUCIAL: If given ddl schema is already in PostgreSQL format, say "{no_conversion_needed}" Even if it's not formated perfectly or doesn't have drop statements at the beginning or has some comments.
+    CRUCIAL: If given ddl schema is already in PostgreSQL format and fulfill all the requirements below, say "{no_conversion_needed}".
 
     FOREIGN KEY FORMAT (MANDATORY):
     CONSTRAINT fk_name FOREIGN KEY (column_name)

@@ -5,6 +5,7 @@ from decimal import Decimal
 from datetime import date, datetime, time
 from dotenv import load_dotenv
 import os
+import re
 
 from src.logging.logger import logger
 
@@ -820,26 +821,47 @@ class PostgreSQLValidator:
                 None,
             )
     
-    def drop_all_tables(self) -> tuple[bool, Optional[str]]:
+    def drop_tables_from_schema(self, ddl_schema: str) -> tuple[bool, Optional[str]]:
         """
-        Drop all tables in the public schema.
+        Drop only tables that exist in the provided DDL schema (case-insensitive).
+
+        Args:
+            ddl_schema: DDL schema string containing CREATE TABLE statements
 
         Returns:
             tuple: Tuple of (success: bool, error_message: Optional[str])
         """
         try:
+            # Extract table names from DDL schema (case-insensitive)
+            # Matches: CREATE TABLE table_name, CREATE TABLE IF NOT EXISTS table_name
+            pattern = r'CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)["`]?'
+            schema_tables = re.findall(pattern, ddl_schema, re.IGNORECASE)
+            
+            if not schema_tables:
+                logger.info("No tables found in DDL schema.")
+                return True, None
+            
+            # Normalize table names to lowercase for comparison
+            schema_tables_lower = [table.lower() for table in schema_tables]
+            
+            # Get existing tables in public schema
             self.cursor.execute("""
                 SELECT tablename FROM pg_tables 
                 WHERE schemaname = 'public'
             """)
-            tables = self.cursor.fetchall()
-
-            for table in tables:
-                self.cursor.execute(f"DROP TABLE IF EXISTS {table[0]} CASCADE")
-
+            existing_tables = self.cursor.fetchall()
+            
+            # Drop tables that exist in both DDL and database (case-insensitive match)
+            dropped_count = 0
+            for table in existing_tables:
+                if table[0].lower() in schema_tables_lower:
+                    self.cursor.execute(f'DROP TABLE IF EXISTS "{table[0]}" CASCADE')
+                    dropped_count += 1
+            
             self.conn.commit()
-            logger.info("All tables dropped successfully.")
+            logger.info(f"Dropped {dropped_count} table(s) from DDL schema.")
             return True, None
+            
         except Exception as e:
             self.conn.rollback()
             return False, str(e)

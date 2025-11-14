@@ -56,7 +56,7 @@ def convert_schema(ddl_schema: str) -> tuple[str, bool]:
             success, error_message = db_validator.create_schema_from_ddl(response.text.strip())
             if success:
                 logger.info("DDL schema converted and validated successfully.")
-                db_validator.drop_all_tables()
+                db_validator.drop_tables_from_schema(response.text.strip())
                 logger.info("Temporary tables dropped after validation.")
                 return response.text.strip(), True
             else:
